@@ -28,6 +28,9 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -99,8 +102,7 @@ public class ResultCreator {
 	ClubModel homeClub = ClubSelector.getClubDetails(new ClubModel((JSONObject) m.get("homeClub")));
 	ClubModel awayClub = ClubSelector.getClubDetails(new ClubModel((JSONObject) m.get("awayClub")));
 	String mDate = m.get("matchDate").toString();
-	String savePath = m.get("savePath").toString();
-	String competition = m.get("competition").toString();
+	String savePath = m.get("savePath") != null ? m.get("savePath").toString() : "";
 	if (homeClub == null || awayClub == null) {
 	 throw new IOException("Could not resolve clubs for men result");
 	}
@@ -126,17 +128,21 @@ public class ResultCreator {
 	}
 	String fullReport = fullReportBuilder.toString().stripTrailing();
 	int imgCount = 0;
-	File directory = new File("src/main/resources/save/" + savePath + "/Bilder");
-	if (!directory.exists()) {
-	 if (!directory.mkdirs()) {
-		throw new IOException("Could not create image directory " + directory.getAbsolutePath());
-	 }
+	Path baseSave = Paths.get("src/main/resources/save").toAbsolutePath().normalize();
+	String safeSavePath = savePath.replaceAll("[^a-zA-Z0-9._-]", "_");
+	Path resultDir = baseSave.resolve(safeSavePath).normalize();
+	if (!resultDir.startsWith(baseSave)) {
+		throw new SecurityException("Invalid save path: " + savePath);
+	}
+	Path bilderDir = resultDir.resolve("Bilder").normalize();
+	if (!Files.exists(bilderDir)) {
+		Files.createDirectories(bilderDir);
 	}
 	String formatedDate = DateTimeFormatter.ofPattern("yyyyMMdd").format(DateTimeFormatter.ofPattern("yyyy-MM-dd").parse(mDate));
 	String dateFolderName = DateTimeFormatter.ofPattern("yyyy_MM_dd").format(DateTimeFormatter.ofPattern("yyyy-MM-dd").parse(mDate));
 	logger.debug("Applying club logos and result template to {} images", allImg.size());
-	BufferedImage homeClubLogo = ImageIO.read(new File(homeClub.getClubLogoDir()));
-	BufferedImage awayClubLogo = ImageIO.read(new File(awayClub.getClubLogoDir()));
+	BufferedImage homeClubLogo = Helper.loadClubLogo(homeClub);
+	BufferedImage awayClubLogo = Helper.loadClubLogo(awayClub);
 	BufferedImage opponentClubLogo = homeGame ? awayClubLogo : homeClubLogo;
 	BufferedImage ownClubLogo = homeGame ? homeClubLogo : awayClubLogo;
 	String folderName = homeGame ? awayClub.getSaveName() : homeClub.getSaveName();
@@ -148,14 +154,22 @@ public class ResultCreator {
 	 }
 	 for (int i = 1; i < allImg.size(); i++) {
 		BufferedImage image = allImg.get(i);
-		Helper.pictureOnPicture(image, opponentClubLogo, "smallClubResult-men", 0);
-		Helper.pictureOnPicture(image, ownClubLogo, "bigClubResult-men", 0);
+		if (opponentClubLogo != null) {
+			Helper.pictureOnPicture(image, opponentClubLogo, "smallClubResult-men", 0);
+		}
+		if (ownClubLogo != null) {
+			Helper.pictureOnPicture(image, ownClubLogo, "bigClubResult-men", 0);
+		}
 	 }
 	 BufferedImage firstImg = allImg.get(0);
 	 BufferedImage template = ImageIO.read(new File("src/main/resources/pictures/template/men/resultTemp.png"));
 	 Helper.pictureOnPicture(firstImg, template, "template", 0);
-	 Helper.pictureOnPicture(firstImg, homeClubLogo, "homeClubLogoResult-men", Helper.isOwnClub(homeClub));
-	 Helper.pictureOnPicture(firstImg, awayClubLogo, "awayClubLogoResult-men", Helper.isOwnClub(awayClub));
+	 if (homeClubLogo != null) {
+		Helper.pictureOnPicture(firstImg, homeClubLogo, "homeClubLogoResult-men", Helper.isOwnClub(homeClub));
+	 }
+	 if (awayClubLogo != null) {
+		Helper.pictureOnPicture(firstImg, awayClubLogo, "awayClubLogoResult-men", Helper.isOwnClub(awayClub));
+	 }
 	 String[] resultSplit = matchDetails.result().split(":");
 	 int resultShift = Integer.compare(resultSplit[1].length(), resultSplit[0].length()) * 20;
 		
@@ -169,14 +183,21 @@ public class ResultCreator {
 	 Helper.writeOnPicture(firstImg, Helper.wrapString(homeClubName, 50), "homeClubResult-men", FontClass.clubMenResult, Color.BLACK, 0);
 	 Helper.writeOnPicture(firstImg, Helper.wrapString(awayClubName, 50), "awayClubResult-men", FontClass.clubMenResult, Color.BLACK, 0);
 	 for (BufferedImage image : allImg) {
-		File fileToSave = new File(directory + "/" + formatedDate + "_" + imgCount + ".jpeg");
-		ImageIO.write(image, "jpeg", fileToSave);
+		Path fileToSave = bilderDir.resolve(formatedDate + "_" + imgCount + ".jpeg").normalize();
+		if (!fileToSave.startsWith(baseSave)) {
+			throw new SecurityException("Invalid image path");
+		}
+		ImageIO.write(image, "jpeg", fileToSave.toFile());
 		imgCount++;
 	 }
 	} else {
 	 logger.warn("Men result '{}' contains no uploaded images; only report.txt will be created", savePath);
 	}
-	try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream("src/main/resources/save/" + savePath + "/report.txt"), StandardCharsets.UTF_8)) {
+	Path reportFile = resultDir.resolve("report.txt").normalize();
+	if (!reportFile.startsWith(baseSave)) {
+		throw new SecurityException("Invalid report file path");
+	}
+	try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(reportFile.toFile()), StandardCharsets.UTF_8)) {
 	 writer.write(fullReport);
 	}
 	logger.debug("Report file written for '{}'", savePath);
@@ -339,7 +360,7 @@ public class ResultCreator {
  }
 
  public void savePicture(Map<String, Object> c, MultipartFile file) throws IOException {
-	 BufferedImage image = ImageIO.read(file.getInputStream());
+	 BufferedImage image = Helper.readImage(file.getInputStream());
 	 savePicture(c, image);
  }
 

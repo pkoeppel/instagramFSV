@@ -42,8 +42,14 @@ public class MatchdayCreator {
 		ClubModel awayClub = ClubSelector.getClubDetails(match.getAwayTeam());
 
 		if (homeClub != null && awayClub != null) {
-			Helper.pictureOnPicture(background, ImageIO.read(new File(homeClub.getClubLogoDir())), "logo-left-men", Helper.isOwnClub(homeClub));
-			Helper.pictureOnPicture(background, ImageIO.read(new File(awayClub.getClubLogoDir())), "logo-right-men", Helper.isOwnClub(awayClub));
+			BufferedImage homeLogo = Helper.loadClubLogo(homeClub);
+			if (homeLogo != null) {
+				Helper.pictureOnPicture(background, homeLogo, "logo-left-men", Helper.isOwnClub(homeClub));
+			}
+			BufferedImage awayLogo = Helper.loadClubLogo(awayClub);
+			if (awayLogo != null) {
+				Helper.pictureOnPicture(background, awayLogo, "logo-right-men", Helper.isOwnClub(awayClub));
+			}
 			String homeClubName = (homeClub.getChangedName() != null) ? homeClub.getChangedName() : homeClub.getClubName();
 			String awayClubName = (awayClub.getChangedName() != null) ? awayClub.getChangedName() : awayClub.getClubName();
 			Helper.writeOnPicture(background, homeClubName + homeClub.getClubStats(), "homeclub-men", FontClass.clubMen, Color.WHITE, 0);

@@ -11,7 +11,10 @@ import org.fsv.instagramuploader.men.MatchdayCreator;
 import org.fsv.instagramuploader.men.ResultCreator;
 import org.fsv.instagramuploader.men.ScoreCreator;
 import org.fsv.instagramuploader.model.GameModel;
+import org.fsv.instagramuploader.model.PlayerModel;
 import org.fsv.instagramuploader.model.ResultModel;
+import org.fsv.instagramuploader.service.BirthdayCreator;
+import org.fsv.instagramuploader.service.PlayerImageService;
 import org.fsv.instagramuploader.youth.MatchdaysCreator;
 import org.fsv.instagramuploader.youth.ResultsCreator;
 import org.json.simple.JSONArray;
@@ -33,6 +36,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -44,6 +48,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -59,6 +64,15 @@ public class Controller {
 
  @Autowired
  private TelegramBot telegramBot;
+
+ @Autowired(required = false)
+ private BirthdayCreator birthdayCreator;
+
+ @Autowired(required = false)
+ private PlayerImageService playerImageService;
+
+ @Autowired(required = false)
+ private GoogleDriveService googleDriveService;
 
  MatchdaysCreator msc;
  ResultsCreator rsc;
@@ -96,6 +110,7 @@ public class Controller {
 	 Helper.updateNextMatchesFromFBDE();
 	 logger.info("Scheduled Fussball.de match update completed in {} ms", System.currentTimeMillis() - startedAt);
 	 sendAutomaticHerrenMatchHints();
+	 sendAutomaticBirthdayWishes();
 	} catch (IOException | URISyntaxException e) {
 	 logger.error("Scheduled update of allMatches.json failed", e);
 	}
@@ -135,7 +150,7 @@ public class Controller {
 			 String message = String.format("Erinnerung: In 2 Tagen findet ein Herren-Spiel statt:%n%n%s | %s Uhr | %s%n%s - %s",
 					 gameDate.format(dateFormatter), time, competition, home, away);
 			 if (telegramBot != null) {
-				telegramBot.sendAutomaticMatchHint(message);
+				telegramBot.sendAutomaticMatchReminder(message, "Spieltagsvorschau erstellen", "createPreview", team, game);
 				sentHints++;
 			 } else {
 				logger.warn("TelegramBot not available; cannot send automatic match hint");
@@ -194,9 +209,11 @@ public class Controller {
         String message = elapsedMinutes == 45
                 ? "Erinnerung posten des Halbzeitstandes"
                 : "Erinnerung posten des Endstands";
-        telegramBot.sendAutomaticMatchHint(message);
+        String action = elapsedMinutes == 45 ? "createHalftime" : "createFinish";
+        String buttonText = elapsedMinutes == 45 ? "Halbzeitstand erstellen" : "Endstand erstellen";
+        telegramBot.sendAutomaticMatchReminder(message, buttonText, action, String.valueOf(FIRST_TEAM_KEY), game);
         sentMatchTimeNotifications.add(notificationKey);
-        logger.info("Sent {} minute notification", elapsedMinutes);
+        logger.info("Sent {} minute notification with direct action '{}'", elapsedMinutes, action);
       }
     } catch (DateTimeException e) {
       logger.warn("Skipping match time notification for malformed game data: {}", game, e);
@@ -240,7 +257,7 @@ public class Controller {
 	 return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
 	}
 	try {
-	 BufferedImage background = ImageIO.read(image.getInputStream());
+	 BufferedImage background = Helper.readImage(image.getInputStream());
 	 if (background == null) {
 		return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
 	 }
@@ -274,23 +291,39 @@ public class Controller {
 	BufferedImage render(BufferedImage background) throws IOException;
  }
 
+ private Path resolveDownloadFile(Path baseDir, String pathName, String fileName) throws IOException {
+	String safePath = pathName != null ? pathName.replaceAll("[^a-zA-Z0-9._-]", "_") : "";
+	String safeFile = fileName != null ? fileName.replaceAll("[^a-zA-Z0-9._-]", "_") : "";
+	Path resolved = baseDir.resolve(safePath).resolve(safeFile).normalize();
+	if (!resolved.startsWith(baseDir)) {
+		throw new SecurityException("Path traversal attempt detected");
+	}
+	if (!Files.exists(resolved) || !Files.isRegularFile(resolved)) {
+		throw new FileNotFoundException("File not found: " + fileName);
+	}
+	return resolved;
+ }
+
  @GetMapping(value = "/download/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_JPEG_VALUE)
  public @ResponseBody byte[] downloadMenFile(@PathVariable String pathName, @PathVariable String fileName) throws IOException {
-	Path filePath = Paths.get("src/main/resources/save", pathName, fileName);
+	Path baseDir = Paths.get("src/main/resources/save").toAbsolutePath().normalize();
+	Path filePath = resolveDownloadFile(baseDir, pathName, fileName);
 	logger.debug("Downloading men file '{}'", filePath);
 	return Files.readAllBytes(filePath);
  }
 
  @GetMapping(value = "/download/youth/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_JPEG_VALUE)
  public @ResponseBody byte[] downloadYouthFile(@PathVariable String pathName, @PathVariable String fileName) throws IOException {
-	Path filePath = Paths.get("src/main/resources/save/youth/", pathName, fileName);
+	Path baseDir = Paths.get("src/main/resources/save/youth").toAbsolutePath().normalize();
+	Path filePath = resolveDownloadFile(baseDir, pathName, fileName);
 	logger.debug("Downloading youth file '{}'", filePath);
 	return Files.readAllBytes(filePath);
  }
   
   @GetMapping(value = "/download/score/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_PNG_VALUE)
   public @ResponseBody byte[] downloadScoreFile(@PathVariable String pathName, @PathVariable String fileName) throws IOException {
-    Path filePath = Paths.get("src/main/resources/save", pathName, fileName);
+    Path baseDir = Paths.get("src/main/resources/save").toAbsolutePath().normalize();
+    Path filePath = resolveDownloadFile(baseDir, pathName, fileName);
     logger.debug("Downloading men score file '{}'", filePath);
     return Files.readAllBytes(filePath);
   }
@@ -299,18 +332,25 @@ public class Controller {
  @GetMapping(value = "/zip-download/{dir}", produces = "application/zip")
  public void zipDownload(@PathVariable String dir, HttpServletResponse res) throws IOException {
 	logger.info("ZIP download requested for result directory '{}'", dir);
-	File directory = new File("src/main/resources/save/" + dir + "/Bilder/");
+	String safeDir = dir != null ? dir.replaceAll("[^a-zA-Z0-9._-]", "_") : "";
+	Path baseDir = Paths.get("src/main/resources/save").toAbsolutePath().normalize();
+	Path directoryPath = baseDir.resolve(safeDir).resolve("Bilder").normalize();
+	if (!directoryPath.startsWith(baseDir)) {
+		res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid directory");
+		return;
+	}
+	File directory = directoryPath.toFile();
 	if (directory.exists() && directory.isDirectory()) {
-	 String[] fileList = directory.list();
+	 File[] fileList = directory.listFiles(File::isFile);
 	 if (fileList != null && fileList.length != 0) {
 		res.setStatus(HttpServletResponse.SC_OK);
-		res.addHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-						.filename(dir + ".zip", StandardCharsets.UTF_8)
+		res.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+						.filename(safeDir + ".zip", StandardCharsets.UTF_8)
 						.build()
 						.toString());
 		try (ZipOutputStream zipOS = new ZipOutputStream(res.getOutputStream())) {
-		 for (String fn : fileList) {
-			FileSystemResource fsRes = new FileSystemResource(directory.getPath() + "/" + fn);
+		 for (File f : fileList) {
+			FileSystemResource fsRes = new FileSystemResource(f);
 			
 			ZipEntry zip = new ZipEntry(fsRes.getFilename());
 			zip.setSize(fsRes.contentLength());
@@ -343,9 +383,15 @@ public class Controller {
 		logger.warn("Cannot rename club '{}' because '{}' already exists", currentClub, newClub);
 		return new ResponseEntity<>(HttpStatus.CONFLICT);
 	 }
-	 File clubLogo = new File("src/main/resources/pictures/teamlogos/" + clubData.get("fileName").toString() + ".png");
-	 String newClubLogoName = newClub.replaceAll("\\W", "_");
-	 Files.move(clubLogo.toPath(), new File("src/main/resources/pictures/teamlogos/" + newClubLogoName + ".png").toPath(), StandardCopyOption.REPLACE_EXISTING);
+	 Path logosDir = Paths.get("src/main/resources/pictures/teamlogos").toAbsolutePath().normalize();
+	 String oldLogoName = clubData.get("fileName").toString().replaceAll("[^a-zA-Z0-9._-]", "");
+	 String newClubLogoName = newClub.replaceAll("[^a-zA-Z0-9._-]", "_");
+	 Path oldLogoPath = logosDir.resolve(oldLogoName + ".png").normalize();
+	 Path newLogoPath = logosDir.resolve(newClubLogoName + ".png").normalize();
+	 if (!oldLogoPath.startsWith(logosDir) || !newLogoPath.startsWith(logosDir)) {
+		return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
+	 }
+	 Files.move(oldLogoPath, newLogoPath, StandardCopyOption.REPLACE_EXISTING);
 	 clubData.put("fileName", newClubLogoName);
 	 allClubs.remove(currentClub);
 	 allClubs.put(newClub, clubData);
@@ -372,8 +418,13 @@ public class Controller {
 		return new ResponseEntity<>(HttpStatus.NOT_FOUND);
 	 }
 	 OBJECT_MAPPER.writeValue(clubsFile, allClubs);
-	 Path clubLogo = Paths.get("src/main/resources/pictures/teamlogos", removedClub.get("fileName") + ".png");
-	 boolean logoDeleted = Files.deleteIfExists(clubLogo);
+	 Path logosDir = Paths.get("src/main/resources/pictures/teamlogos").toAbsolutePath().normalize();
+	 String safeLogoName = removedClub.get("fileName").toString().replaceAll("[^a-zA-Z0-9._-]", "");
+	 Path clubLogo = logosDir.resolve(safeLogoName + ".png").normalize();
+	 boolean logoDeleted = false;
+	 if (clubLogo.startsWith(logosDir)) {
+		logoDeleted = Files.deleteIfExists(clubLogo);
+	 }
 	 logger.info("Club '{}' deleted; logoDeleted={}", currentClub, logoDeleted);
 	 return new ResponseEntity<>(HttpStatus.OK);
 	} catch (IOException e) {
@@ -393,11 +444,12 @@ public class Controller {
 	 logger.info("Creating men matchday preview: team={}, date={}, competition={}", match.getTeam(), match.getSaveGameDate(), match.getCompetition());
 	 BufferedImage userImage = null;
 	 if (image != null && !image.isEmpty()) {
-		 userImage = ImageIO.read(image.getInputStream());
+		 userImage = Helper.readImage(image.getInputStream());
 	 }
 	 String result = mc.createMatch(match, userImage, venue);
 	 logger.info("Men matchday preview created at '{}'", result);
-	 return new ResponseEntity<>(result, HttpStatus.OK);
+	 String safeResult = result != null ? result.replaceAll("[^a-zA-Z0-9._-]", "_") : "";
+	 return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(safeResult);
 	} catch (IOException | ParseException e) {
 	 logger.error("Could not create men matchday preview", e);
 	 return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
@@ -491,20 +543,28 @@ public class Controller {
  public ResponseEntity<JSONObject> getPlayers(@RequestParam(value = "firstTeam", required = false) Boolean firstTeam) {
 	try {
 	 JSONObject result = (JSONObject) readJsonFile("players.json");
-	 if (Boolean.TRUE.equals(firstTeam) && result != null && result.get("players") instanceof JSONArray arr) {
-		JSONArray filtered = new JSONArray();
+	 if (result != null && result.get("players") instanceof JSONArray arr) {
 		for (Object o : arr) {
 		 if (o instanceof JSONObject p) {
-			Object ft = p.get("firstTeam");
-			if (ft == null || Boolean.parseBoolean(ft.toString())) {
-			 filtered.add(p);
-			}
+			PlayerModel pm = parsePlayerModel(p);
+			p.put("resolvedImageFile", getPlayerImageService().resolveImageFileName(pm));
 		 }
 		}
-		JSONObject filteredResult = new JSONObject();
-		filteredResult.put("players", filtered);
-		logger.debug("Loaded {} first team players", filtered.size());
-		return new ResponseEntity<>(filteredResult, HttpStatus.OK);
+		if (Boolean.TRUE.equals(firstTeam)) {
+			JSONArray filtered = new JSONArray();
+			for (Object o : arr) {
+			 if (o instanceof JSONObject p) {
+				Object ft = p.get("firstTeam");
+				if (ft == null || Boolean.parseBoolean(ft.toString())) {
+				 filtered.add(p);
+				}
+			 }
+			}
+			JSONObject filteredResult = new JSONObject();
+			filteredResult.put("players", filtered);
+			logger.debug("Loaded {} first team players", filtered.size());
+			return new ResponseEntity<>(filteredResult, HttpStatus.OK);
+		}
 	 }
 	 logger.debug("Loaded players list");
 	 return new ResponseEntity<>(result, HttpStatus.OK);
@@ -515,118 +575,302 @@ public class Controller {
  }
 
  @SuppressWarnings("unchecked")
- @PostMapping("/savePlayer")
+ @PostMapping(value = "/savePlayer", consumes = MediaType.APPLICATION_JSON_VALUE)
  public ResponseEntity<String> savePlayer(@RequestBody Map<String, Object> playerData) {
 	try {
-	 Object numberObj = playerData.get("number");
-	 Object nameObj = playerData.get("name");
-	 if (numberObj == null || !Helper.isNumeric(numberObj.toString()) || nameObj == null || nameObj.toString().isBlank()) {
-		return new ResponseEntity<>("Invalid player data", HttpStatus.BAD_REQUEST);
-	 }
-	 int number = Integer.parseInt(numberObj.toString());
-	 String name = nameObj.toString().trim();
-	 String birthday = playerData.get("birthday") != null ? playerData.get("birthday").toString().trim() : "";
-	 Object firstTeamObj = playerData.get("firstTeam");
-	 boolean firstTeam = firstTeamObj == null || Boolean.parseBoolean(firstTeamObj.toString());
-
-	 JSONObject root = (JSONObject) readJsonFile("players.json");
-	 if (root == null) {
-		root = new JSONObject();
-	 }
-	 JSONArray players = root.get("players") instanceof JSONArray ? (JSONArray) root.get("players") : new JSONArray();
-
-	 Object idObj = playerData.get("id");
-	 Integer id = null;
-	 if (idObj != null && !idObj.toString().isBlank()) {
-		try {
-		 id = Integer.parseInt(idObj.toString());
-		} catch (NumberFormatException ignored) {
-		}
-	 }
-
-	 if (id != null) {
-		boolean updated = false;
-		for (Object o : players) {
-		 if (o instanceof JSONObject p) {
-			Object currentId = p.get("id");
-			if (currentId != null && Integer.parseInt(currentId.toString()) == id) {
-			 p.put("number", number);
-			 p.put("name", name);
-			 p.put("birthday", birthday);
-			 p.put("firstTeam", firstTeam);
-			 updated = true;
-			 break;
-			}
-		 }
-		}
-		if (!updated) {
-		 return new ResponseEntity<>("Player not found", HttpStatus.NOT_FOUND);
-		}
-	 } else {
-		int maxId = 0;
-		for (Object o : players) {
-		 if (o instanceof JSONObject p && p.get("id") != null) {
+		Object idObj = playerData.get("id");
+		Integer id = null;
+		if (idObj != null && !idObj.toString().isBlank()) {
 			try {
-			 int cur = Integer.parseInt(p.get("id").toString());
-			 if (cur > maxId) {
-				maxId = cur;
-			 }
-			} catch (NumberFormatException ignored) {
-			}
-		 }
+				id = Integer.parseInt(idObj.toString());
+			} catch (NumberFormatException ignored) {}
 		}
-		JSONObject newPlayer = new JSONObject();
-		newPlayer.put("id", maxId + 1);
-		newPlayer.put("number", number);
-		newPlayer.put("name", name);
-		newPlayer.put("birthday", birthday);
-		newPlayer.put("firstTeam", firstTeam);
-		players.add(newPlayer);
-	 }
+		Object numberObj = playerData.get("number");
+		Object nameObj = playerData.get("name");
+		if (numberObj == null || !Helper.isNumeric(numberObj.toString()) || nameObj == null || nameObj.toString().isBlank()) {
+			return new ResponseEntity<>("Invalid player data", HttpStatus.BAD_REQUEST);
+		}
+		int number = Integer.parseInt(numberObj.toString());
+		String name = nameObj.toString().trim();
+		Object nicknameObj = playerData.get("nickname") != null ? playerData.get("nickname") : playerData.get("spitzname");
+		String nickname = nicknameObj != null ? nicknameObj.toString().trim() : "";
+		String birthday = playerData.get("birthday") != null ? playerData.get("birthday").toString().trim() : "";
+		Object firstTeamObj = playerData.get("firstTeam");
+		boolean firstTeam = firstTeamObj == null || Boolean.parseBoolean(firstTeamObj.toString());
+		Object imageFileObj = playerData.get("imageFile");
+		String imageFile = imageFileObj != null ? imageFileObj.toString().trim() : "";
 
-	 root.put("players", players);
-	 OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(new File("src/main/resources/templates/players.json"), root);
-	 logger.info("Player saved successfully: id={}, name={}", id, name);
-	 return new ResponseEntity<>("Success", HttpStatus.OK);
-	} catch (IOException | ParseException e) {
-	 logger.error("Could not save player", e);
-	 return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+		return savePlayerInternal(id, number, name, nickname, birthday, firstTeam, imageFile, null, null);
+	} catch (Exception e) {
+		logger.error("Could not save player from json", e);
+		return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
 	}
+ }
+
+ @SuppressWarnings("unchecked")
+ @PostMapping(value = "/savePlayer", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+ public ResponseEntity<String> savePlayerMultipart(
+		 @RequestParam(value = "id", required = false) Integer id,
+		 @RequestParam("number") int number,
+		 @RequestParam("name") String name,
+		 @RequestParam(value = "nickname", required = false) String nickname,
+		 @RequestParam(value = "birthday", required = false) String birthday,
+		 @RequestParam(value = "firstTeam", required = false) Boolean firstTeam,
+		 @RequestParam(value = "imageFile", required = false) String imageFile,
+		 @RequestParam(value = "frontalFile", required = false) MultipartFile frontalFile,
+		 @RequestParam(value = "seitlichFile", required = false) MultipartFile seitlichFile
+ ) {
+	return savePlayerInternal(id, number, name, nickname, birthday, firstTeam != null ? firstTeam : true, imageFile, frontalFile, seitlichFile);
+ }
+
+ @SuppressWarnings("unchecked")
+ private ResponseEntity<String> savePlayerInternal(
+		 Integer id,
+		 int number,
+		 String name,
+		 String nickname,
+		 String birthday,
+		 boolean firstTeam,
+		 String imageFile,
+		 MultipartFile frontalFile,
+		 MultipartFile seitlichFile
+ ) {
+	try {
+		if (name == null || name.isBlank()) {
+			return new ResponseEntity<>("Invalid player data", HttpStatus.BAD_REQUEST);
+		}
+		name = name.trim();
+		String nick = nickname != null ? nickname.trim() : "";
+		String bday = birthday != null ? birthday.trim() : "";
+		String img = imageFile != null ? imageFile.trim() : "";
+
+		JSONObject root = (JSONObject) readJsonFile("players.json");
+		if (root == null) {
+			root = new JSONObject();
+		}
+		JSONArray players = root.get("players") instanceof JSONArray ? (JSONArray) root.get("players") : new JSONArray();
+
+		JSONObject targetPlayer = null;
+		if (id != null) {
+			for (Object o : players) {
+				if (o instanceof JSONObject p && p.get("id") != null) {
+					try {
+						if (Integer.parseInt(p.get("id").toString()) == id) {
+							targetPlayer = p;
+							break;
+						}
+					} catch (NumberFormatException ignored) {}
+				}
+			}
+			if (targetPlayer == null) {
+				return new ResponseEntity<>("Player not found", HttpStatus.NOT_FOUND);
+			}
+		} else {
+			int maxId = 0;
+			for (Object o : players) {
+				if (o instanceof JSONObject p && p.get("id") != null) {
+					try {
+						int cur = Integer.parseInt(p.get("id").toString());
+						if (cur > maxId) {
+							maxId = cur;
+						}
+					} catch (NumberFormatException ignored) {}
+				}
+			}
+			targetPlayer = new JSONObject();
+			id = maxId + 1;
+			targetPlayer.put("id", id);
+			players.add(targetPlayer);
+		}
+
+		targetPlayer.put("number", number);
+		targetPlayer.put("name", name);
+		if (!nick.isBlank()) {
+			targetPlayer.put("nickname", nick);
+		} else {
+			targetPlayer.remove("nickname");
+		}
+		targetPlayer.put("birthday", bday);
+		targetPlayer.put("firstTeam", firstTeam);
+		if (!img.isBlank()) {
+			targetPlayer.put("imageFile", img);
+		}
+
+		// Handle photo uploads (Frontal & Seitlich)
+		processPlayerPhotoUploads(name, frontalFile, seitlichFile, targetPlayer);
+
+		root.put("players", players);
+		OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(new File("src/main/resources/templates/players.json"), root);
+		logger.info("Player saved successfully: id={}, name={}", id, name);
+		return new ResponseEntity<>("Success", HttpStatus.OK);
+	} catch (IOException | ParseException e) {
+		logger.error("Could not save player internal", e);
+		return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+	}
+ }
+
+ private void processPlayerPhotoUploads(String playerName, MultipartFile frontalFile, MultipartFile seitlichFile, JSONObject playerJson) {
+	String cleanName = sanitizePlayerFileName(playerName);
+	Path playersDir = Paths.get("src/main/resources/pictures/players").toAbsolutePath().normalize();
+	if (!Files.exists(playersDir)) {
+		try {
+			Files.createDirectories(playersDir);
+		} catch (IOException e) {
+			logger.error("Could not create players directory {}", playersDir, e);
+		}
+	}
+
+	// 1. Seitlich (für Geburtstag)
+	if (seitlichFile != null && !seitlichFile.isEmpty()) {
+		try {
+			String ext = getFileExtension(seitlichFile.getOriginalFilename(), ".png");
+			String seitlichLocalName = cleanName + ext;
+			Path localSeitlichPath = playersDir.resolve(seitlichLocalName).normalize();
+			if (!localSeitlichPath.startsWith(playersDir)) {
+				throw new SecurityException("Invalid path for player image");
+			}
+			try (InputStream in = seitlichFile.getInputStream()) {
+				Files.copy(in, localSeitlichPath, StandardCopyOption.REPLACE_EXISTING);
+			}
+			logger.info("Saved local seitlich player photo to {}", localSeitlichPath.toAbsolutePath());
+
+			playerJson.put("seitlichImageFile", seitlichLocalName);
+			playerJson.put("imageFile", seitlichLocalName);
+
+			// Upload to Google Drive (Folder Seitlich: 1qUvNVc4XM5AXbA9iKK0a8hi4qhPr5kRh)
+			String driveId = getGoogleDriveService().uploadFileToFolderId(localSeitlichPath.toFile(), GoogleDriveService.FOLDER_SEITLICH_ID, seitlichLocalName);
+			if (driveId != null) {
+				playerJson.put("seitlichDriveId", driveId);
+			}
+		} catch (IOException | RuntimeException e) {
+			logger.error("Could not process seitlich photo upload for player {}", playerName, e);
+		}
+	}
+
+	// 2. Frontal
+	if (frontalFile != null && !frontalFile.isEmpty()) {
+		try {
+			String ext = getFileExtension(frontalFile.getOriginalFilename(), ".png");
+			String frontalLocalName = cleanName + "_frontal" + ext;
+			Path localFrontalPath = playersDir.resolve(frontalLocalName).normalize();
+			if (!localFrontalPath.startsWith(playersDir)) {
+				throw new SecurityException("Invalid path for player image");
+			}
+			try (InputStream in = frontalFile.getInputStream()) {
+				Files.copy(in, localFrontalPath, StandardCopyOption.REPLACE_EXISTING);
+			}
+			logger.info("Saved local frontal player photo to {}", localFrontalPath.toAbsolutePath());
+
+			playerJson.put("frontalImageFile", frontalLocalName);
+
+			// Upload to Google Drive (Folder Frontal: 13LlItQJV3BhqqVOG760cZNG9Zj2tNINu)
+			String driveFileName = cleanName + ext;
+			String driveId = getGoogleDriveService().uploadFileToFolderId(localFrontalPath.toFile(), GoogleDriveService.FOLDER_FRONTAL_ID, driveFileName);
+			if (driveId != null) {
+				playerJson.put("frontalDriveId", driveId);
+			}
+		} catch (IOException | RuntimeException e) {
+			logger.error("Could not process frontal photo upload for player {}", playerName, e);
+		}
+	}
+ }
+
+ private String sanitizePlayerFileName(String playerName) {
+	if (playerName == null || playerName.isBlank()) {
+		return "UnknownPlayer";
+	}
+	String[] parts = playerName.trim().split("\\s+");
+	String firstName = parts[0];
+	String lastName = parts.length > 1 ? parts[parts.length - 1] : "";
+	String result = lastName + firstName;
+	result = result.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+			.replace("Ä", "Ae").replace("Ö", "Oe").replace("Ü", "Ue")
+			.replace("ß", "ss").replaceAll("[^a-zA-Z0-9]", "");
+	return result.isBlank() ? "Player" : result;
+ }
+
+ private String getFileExtension(String filename, String defaultExt) {
+	if (filename == null || filename.lastIndexOf('.') == -1) {
+		return defaultExt;
+	}
+	String ext = filename.substring(filename.lastIndexOf('.')).toLowerCase(Locale.ROOT);
+	if (".png".equals(ext) || ".jpg".equals(ext) || ".jpeg".equals(ext)) {
+		return ext;
+	}
+	return defaultExt;
  }
 
  @SuppressWarnings("unchecked")
  @DeleteMapping("/deletePlayer/{id}")
  public ResponseEntity<String> deletePlayer(@PathVariable("id") int id) {
 	try {
-	 JSONObject root = (JSONObject) readJsonFile("players.json");
-	 if (root == null || !(root.get("players") instanceof JSONArray players)) {
-		return new ResponseEntity<>("Player not found", HttpStatus.NOT_FOUND);
-	 }
-	 boolean removed = false;
-	 Iterator<?> iterator = players.iterator();
-	 while (iterator.hasNext()) {
-		Object o = iterator.next();
-		if (o instanceof JSONObject p && p.get("id") != null) {
-		 try {
-			if (Integer.parseInt(p.get("id").toString()) == id) {
-			 iterator.remove();
-			 removed = true;
-			 break;
+		PlayerModel player = findPlayerById(id);
+		if (player != null) {
+			try {
+				getGoogleDriveService().deletePlayerImages(
+						player.getName(),
+						player.getFrontalDriveId(),
+						player.getSeitlichDriveId(),
+						player.getFrontalImageFile(),
+						player.getSeitlichImageFile()
+				);
+			} catch (Exception e) {
+				logger.warn("Could not delete player images from Google Drive for player {}", player.getName(), e);
 			}
-		 } catch (NumberFormatException ignored) {
-		 }
+			deleteLocalPlayerImages(player);
 		}
-	 }
-	 if (!removed) {
-		return new ResponseEntity<>("Player not found", HttpStatus.NOT_FOUND);
-	 }
-	 root.put("players", players);
-	 OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(new File("src/main/resources/templates/players.json"), root);
-	 logger.info("Player {} deleted successfully", id);
-	 return new ResponseEntity<>("Success", HttpStatus.OK);
+
+		JSONObject root = (JSONObject) readJsonFile("players.json");
+		if (root == null || !(root.get("players") instanceof JSONArray players)) {
+			return new ResponseEntity<>("Player not found", HttpStatus.NOT_FOUND);
+		}
+		boolean removed = false;
+		Iterator<?> iterator = players.iterator();
+		while (iterator.hasNext()) {
+			Object o = iterator.next();
+			if (o instanceof JSONObject p && p.get("id") != null) {
+				try {
+					if (Integer.parseInt(p.get("id").toString()) == id) {
+						iterator.remove();
+						removed = true;
+						break;
+					}
+				} catch (NumberFormatException ignored) {}
+			}
+		}
+		if (!removed) {
+			return new ResponseEntity<>("Player not found", HttpStatus.NOT_FOUND);
+		}
+		root.put("players", players);
+		OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(new File("src/main/resources/templates/players.json"), root);
+		logger.info("Player {} deleted successfully", id);
+		return new ResponseEntity<>("Success", HttpStatus.OK);
 	} catch (IOException | ParseException e) {
-	 logger.error("Could not delete player {}", id, e);
-	 return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+		logger.error("Could not delete player {}", id, e);
+		return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+	}
+ }
+
+ private void deleteLocalPlayerImages(PlayerModel player) {
+	if (player == null) return;
+	Path playersDir = Paths.get("src/main/resources/pictures/players");
+	if (!Files.exists(playersDir)) return;
+	List<String> toDelete = new ArrayList<>();
+	if (player.getFrontalImageFile() != null) toDelete.add(player.getFrontalImageFile());
+	if (player.getSeitlichImageFile() != null) toDelete.add(player.getSeitlichImageFile());
+	if (player.getImageFile() != null) toDelete.add(player.getImageFile());
+	String resolved = getPlayerImageService().resolveImageFileName(player);
+	if (resolved != null) toDelete.add(resolved);
+	for (String fn : toDelete) {
+		try {
+			Path p = playersDir.resolve(fn);
+			if (Files.exists(p)) {
+				Files.deleteIfExists(p);
+				logger.info("Deleted local player image {}", fn);
+			}
+		} catch (IOException e) {
+			logger.warn("Could not delete local player image {}", fn, e);
+		}
 	}
  }
 
@@ -694,10 +938,11 @@ public class Controller {
  @RequestMapping("/deleteMatchEntry")
  public ResponseEntity<?> deleteYouthMatchEntry(@RequestParam("game") String match, @RequestParam("team") String team) {
 	try {
-	 logger.info("Deleting pending match from '{}-games.json'", team);
+	 String safeTeam = team != null ? team.replaceAll("[^a-zA-Z0-9_-]", "") : "";
+	 logger.info("Deleting pending match from '{}-games.json'", safeTeam);
 	 JSONObject m = Helper.parser(match);
-	 Helper.deleteTempTxt(m, team + "-games");
-	 logger.info("Pending match deleted from '{}-games.json'", team);
+	 Helper.deleteTempTxt(m, safeTeam + "-games");
+	 logger.info("Pending match deleted from '{}-games.json'", safeTeam);
 	 return new ResponseEntity<>(HttpStatus.OK);
 	} catch (IOException | ParseException e) {
 	 logger.error("Could not delete pending match from '{}-games.json'", team, e);
@@ -977,6 +1222,20 @@ public class Controller {
 	return true;
  }
 
+	private static final Map<String, Path> BACKGROUND_TEMPLATES = Map.ofEntries(
+		Map.entry("men", Paths.get("src/main/resources/pictures/template/men/matchdayTemp.png").toAbsolutePath().normalize()),
+		Map.entry("men-matchday", Paths.get("src/main/resources/pictures/template/men/matchdayTemp.png").toAbsolutePath().normalize()),
+		Map.entry("men-result", Paths.get("src/main/resources/pictures/template/men/resultTemp.png").toAbsolutePath().normalize()),
+		Map.entry("men-halftime", Paths.get("src/main/resources/pictures/template/men/halftimeTemp.png").toAbsolutePath().normalize()),
+		Map.entry("men-finish", Paths.get("src/main/resources/pictures/template/men/finishTemp.png").toAbsolutePath().normalize()),
+		Map.entry("men-lineup", Paths.get("src/main/resources/pictures/template/men/teamTemp.png").toAbsolutePath().normalize()),
+		Map.entry("youth", Paths.get("src/main/resources/pictures/template/youth/matchdayTemp.jpg").toAbsolutePath().normalize()),
+		Map.entry("youth-matchday", Paths.get("src/main/resources/pictures/template/youth/matchdayTemp.jpg").toAbsolutePath().normalize()),
+		Map.entry("youth-result", Paths.get("src/main/resources/pictures/template/youth/resultTemp.jpg").toAbsolutePath().normalize()),
+		Map.entry("birthday", Paths.get("src/main/resources/pictures/template/men/birthday/birthday_all.png").toAbsolutePath().normalize()),
+		Map.entry("men-birthday", Paths.get("src/main/resources/pictures/template/men/birthday/birthday_all.png").toAbsolutePath().normalize())
+	);
+
  @GetMapping("/getBackgroundImage")
  public ResponseEntity<byte[]> getBackgroundImage(@RequestParam(value = "template", required = false) String template,
 					@RequestParam(value = "type", required = false) String type) throws IOException {
@@ -985,24 +1244,268 @@ public class Controller {
 	 logger.warn("Background image request rejected because template/type is missing");
 	 return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
 	}
-	String imagePath = switch (selectedTemplate) {
-	 case "men", "men-matchday" -> "src/main/resources/pictures/template/men/matchdayTemp.png";
-	 case "men-result" -> "src/main/resources/pictures/template/men/resultTemp.png";
-    case "men-halftime" -> "src/main/resources/pictures/template/men/halftimeTemp.png";
-    case "men-finish" -> "src/main/resources/pictures/template/men/finishTemp.png";
-	 case "men-lineup" -> "src/main/resources/pictures/template/men/teamTemp.png";
-	 case "youth", "youth-matchday" -> "src/main/resources/pictures/template/youth/matchdayTemp.jpg";
-	 case "youth-result" -> "src/main/resources/pictures/template/youth/resultTemp.jpg";
-	 default -> null;
-	};
-	if (imagePath == null) {
+	Path filePath = BACKGROUND_TEMPLATES.get(selectedTemplate);
+	if (filePath == null) {
 	 logger.warn("Unknown background template requested: '{}'", selectedTemplate);
 	 return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
 	}
-	Path filePath = Paths.get(imagePath);
 	if (Files.exists(filePath)) {
 	 return new ResponseEntity<>(Files.readAllBytes(filePath), HttpStatus.OK);
 	}
 	return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+ }
+
+ @GetMapping("/getPlayerImages")
+ public ResponseEntity<List<String>> getPlayerImages() {
+	List<String> images = getPlayerImageService().getAvailableImageNames();
+	return new ResponseEntity<>(images, HttpStatus.OK);
+ }
+
+ @GetMapping("/getBirthdayPlayers")
+ public ResponseEntity<List<Map<String, Object>>> getBirthdayPlayers() {
+	try {
+	 JSONObject root = (JSONObject) readJsonFile("players.json");
+	 if (root == null || !(root.get("players") instanceof JSONArray players)) {
+		return new ResponseEntity<>(Collections.emptyList(), HttpStatus.OK);
+	 }
+	 ZoneId berlin = ZoneId.of("Europe/Berlin");
+	 LocalDate today = LocalDate.now(berlin);
+	 List<Map<String, Object>> result = new ArrayList<>();
+	 for (Object o : players) {
+		if (o instanceof JSONObject p) {
+		 PlayerModel player = parsePlayerModel(p);
+		 Map<String, Object> map = new HashMap<>();
+		 map.put("id", player.getId());
+		 map.put("number", player.getNumber());
+		 map.put("name", player.getName());
+		 map.put("nickname", player.getNickname());
+		 map.put("displayName", player.getDisplayNameForBirthday());
+		 map.put("firstName", player.getFirstName());
+		 map.put("lastName", player.getLastName());
+		 map.put("birthday", player.getBirthday());
+		 map.put("firstTeam", player.isFirstTeam());
+		 map.put("imageFile", player.getImageFile());
+		 map.put("resolvedImageFile", getPlayerImageService().resolveImageFileName(player));
+		 boolean isToday = player.isBirthdayOn(today);
+		 map.put("isBirthdayToday", isToday);
+		 map.put("age", player.getAge(today));
+		 map.put("daysUntilBirthday", calculateDaysUntilBirthday(player.getBirthday(), today));
+		 result.add(map);
+		}
+	 }
+	 result.sort((a, b) -> {
+		int d1 = (Integer) a.get("daysUntilBirthday");
+		int d2 = (Integer) b.get("daysUntilBirthday");
+		if (d1 != d2) return Integer.compare(d1, d2);
+		int n1 = (Integer) a.get("number");
+		int n2 = (Integer) b.get("number");
+		return Integer.compare(n1, n2);
+	 });
+	 return new ResponseEntity<>(result, HttpStatus.OK);
+	} catch (IOException | ParseException | RuntimeException e) {
+	 logger.error("Could not load birthday players", e);
+	 return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+	}
+ }
+
+ @GetMapping(value = "/getBirthdayPreview", produces = MediaType.IMAGE_JPEG_VALUE)
+ public ResponseEntity<byte[]> getBirthdayPreview(@RequestParam("playerId") int playerId,
+												  @RequestParam(value = "firstName", required = false) String firstNameOverride,
+												  @RequestParam(value = "imageFile", required = false) String imageFileOverride) {
+	try {
+	 PlayerModel player = findPlayerById(playerId);
+	 if (player == null) {
+		logger.warn("Player with id {} not found for birthday preview", playerId);
+		return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+	 }
+	 if (firstNameOverride != null && !firstNameOverride.isBlank()) {
+		player.setNickname(firstNameOverride.trim());
+	 }
+	 if (imageFileOverride != null && !imageFileOverride.isBlank()) {
+		player.setImageFile(imageFileOverride.trim());
+	 }
+	 BufferedImage image = getBirthdayCreator().createBirthdayImage(player);
+	 ByteArrayOutputStream baos = new ByteArrayOutputStream();
+	 ImageIO.write(image, "jpeg", baos);
+	 return new ResponseEntity<>(baos.toByteArray(), HttpStatus.OK);
+	} catch (IOException | ParseException | RuntimeException e) {
+	 logger.error("Could not generate birthday preview for player {}", playerId, e);
+	 return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+	}
+ }
+
+ @PostMapping("/sendBirthdayTelegram")
+ public ResponseEntity<Map<String, Object>> sendBirthdayTelegram(@RequestParam("playerId") int playerId,
+																 @RequestParam(value = "firstName", required = false) String firstNameOverride,
+																 @RequestParam(value = "imageFile", required = false) String imageFileOverride) {
+	try {
+	 PlayerModel player = findPlayerById(playerId);
+	 if (player == null) {
+		return new ResponseEntity<>(Map.of("success", false, "message", "Spieler nicht gefunden"), HttpStatus.NOT_FOUND);
+	 }
+	 if (firstNameOverride != null && !firstNameOverride.isBlank()) {
+		player.setNickname(firstNameOverride.trim());
+	 }
+	 if (imageFileOverride != null && !imageFileOverride.isBlank()) {
+		player.setImageFile(imageFileOverride.trim());
+	 }
+	 BufferedImage image = getBirthdayCreator().createBirthdayImage(player);
+	 File savedFile = getBirthdayCreator().saveBirthdayImage(player, image);
+
+	 LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
+	 int age = player.getAge(today);
+	 String caption = formatBirthdayCaption(player, age);
+
+	 if (telegramBot == null) {
+		logger.warn("Telegram bot is not available to send birthday image");
+		return new ResponseEntity<>(Map.of("success", false, "message", "TelegramBot ist nicht aktiv"), HttpStatus.SERVICE_UNAVAILABLE);
+	 }
+	 boolean sent = telegramBot.sendBirthdayPhoto(savedFile, caption);
+	 if (sent) {
+		logger.info("Sent birthday image for player '{}' to Telegram", player.getName());
+		return new ResponseEntity<>(Map.of("success", true, "message", "Geburtstagsbild erfolgreich an Telegram gesendet!"), HttpStatus.OK);
+	 } else {
+		return new ResponseEntity<>(Map.of("success", false, "message", "Fehler beim Senden an Telegram"), HttpStatus.INTERNAL_SERVER_ERROR);
+	 }
+	} catch (IOException | ParseException | RuntimeException e) {
+	 logger.error("Could not send birthday image to Telegram for player {}", playerId, e);
+	 return new ResponseEntity<>(Map.of("success", false, "message", "Fehler: " + e.getMessage()), HttpStatus.BAD_GATEWAY);
+	}
+ }
+
+ private void sendAutomaticBirthdayWishes() {
+	try {
+	 JSONObject root = (JSONObject) readJsonFile("players.json");
+	 if (root == null || !(root.get("players") instanceof JSONArray players)) {
+		return;
+	 }
+	 ZoneId berlin = ZoneId.of("Europe/Berlin");
+	 LocalDate today = LocalDate.now(berlin);
+	 for (Object o : players) {
+		if (o instanceof JSONObject p) {
+		 PlayerModel player = parsePlayerModel(p);
+		 if (player.isBirthdayOn(today)) {
+			logger.info("Today is birthday of player: {} ({})", player.getName(), player.getBirthday());
+			BufferedImage image = getBirthdayCreator().createBirthdayImage(player);
+			File savedFile = getBirthdayCreator().saveBirthdayImage(player, image);
+			int age = player.getAge(today);
+			String caption = formatBirthdayCaption(player, age);
+			if (telegramBot != null) {
+			 telegramBot.sendAutomaticBirthdayPhoto(savedFile, caption);
+			 logger.info("Sent automatic birthday photo to Telegram exclusively for main user for player {}", player.getName());
+			}
+		 }
+		}
+	 }
+	} catch (IOException | ParseException | RuntimeException e) {
+	 logger.error("Error checking/sending scheduled birthday wishes", e);
+	}
+ }
+
+ private String formatBirthdayCaption(PlayerModel player, int age) {
+	String recipient = player.getName();
+	if (player.getNickname() != null && !player.getNickname().isBlank() && !player.getName().contains(player.getNickname())) {
+		String firstName = player.getFirstName();
+		String lastName = player.getLastName();
+		if (!firstName.isBlank() && !lastName.isBlank()) {
+			recipient = firstName + " '" + player.getNickname().trim() + "' " + lastName;
+		} else {
+			recipient = player.getName() + " (" + player.getNickname().trim() + ")";
+		}
+	}
+	return age > 0
+			? String.format("🎂 Der FSV wünscht %s alles Gute zum %d. Geburtstag! 🎉", recipient, age)
+			: String.format("🎂 Der FSV wünscht %s alles Gute zum Geburtstag! 🎉", recipient);
+ }
+
+ private PlayerModel findPlayerById(int id) throws IOException, ParseException {
+	JSONObject root = (JSONObject) readJsonFile("players.json");
+	if (root == null || !(root.get("players") instanceof JSONArray players)) {
+	 return null;
+	}
+	for (Object o : players) {
+	 if (o instanceof JSONObject p && p.get("id") != null) {
+		try {
+		 if (Integer.parseInt(p.get("id").toString()) == id) {
+			return parsePlayerModel(p);
+		 }
+		} catch (NumberFormatException ignored) {}
+	 }
+	}
+	return null;
+ }
+
+ private PlayerModel parsePlayerModel(JSONObject p) {
+	PlayerModel pm = new PlayerModel();
+	if (p.get("id") != null) {
+	 try {
+		pm.setId(Integer.parseInt(p.get("id").toString()));
+	 } catch (NumberFormatException ignored) {}
+	}
+	if (p.get("number") != null) {
+	 try {
+		pm.setNumber(Integer.parseInt(p.get("number").toString()));
+	 } catch (NumberFormatException ignored) {}
+	}
+	pm.setName(p.get("name") != null ? p.get("name").toString() : "");
+	Object nickObj = p.get("nickname") != null ? p.get("nickname") : p.get("spitzname");
+	if (nickObj != null && !nickObj.toString().isBlank()) {
+		pm.setNickname(nickObj.toString().trim());
+	}
+	pm.setBirthday(p.get("birthday") != null ? p.get("birthday").toString() : "");
+	pm.setFirstTeam(p.get("firstTeam") == null || Boolean.parseBoolean(p.get("firstTeam").toString()));
+	if (p.get("imageFile") != null) {
+	 pm.setImageFile(p.get("imageFile").toString());
+	}
+	if (p.get("frontalImageFile") != null) {
+	 pm.setFrontalImageFile(p.get("frontalImageFile").toString());
+	}
+	if (p.get("seitlichImageFile") != null) {
+	 pm.setSeitlichImageFile(p.get("seitlichImageFile").toString());
+	}
+	if (p.get("frontalDriveId") != null) {
+	 pm.setFrontalDriveId(p.get("frontalDriveId").toString());
+	}
+	if (p.get("seitlichDriveId") != null) {
+	 pm.setSeitlichDriveId(p.get("seitlichDriveId").toString());
+	}
+	return pm;
+ }
+
+ private int calculateDaysUntilBirthday(String birthday, LocalDate today) {
+	if (birthday == null || birthday.isBlank()) {
+	 return 999;
+	}
+	try {
+	 LocalDate bday = LocalDate.parse(birthday.trim());
+	 LocalDate nextBday = bday.withYear(today.getYear());
+	 if (nextBday.isBefore(today)) {
+		nextBday = nextBday.plusYears(1);
+	 }
+	 return (int) java.time.temporal.ChronoUnit.DAYS.between(today, nextBday);
+	} catch (DateTimeParseException e) {
+	 return 999;
+	}
+ }
+
+ private BirthdayCreator getBirthdayCreator() {
+	if (this.birthdayCreator == null) {
+	 this.birthdayCreator = new BirthdayCreator(getPlayerImageService());
+	}
+	return this.birthdayCreator;
+ }
+
+ private PlayerImageService getPlayerImageService() {
+	if (this.playerImageService == null) {
+	 this.playerImageService = new PlayerImageService();
+	}
+	return this.playerImageService;
+ }
+
+ private GoogleDriveService getGoogleDriveService() {
+	if (this.googleDriveService == null) {
+	 this.googleDriveService = new GoogleDriveService();
+	}
+	return this.googleDriveService;
  }
 }

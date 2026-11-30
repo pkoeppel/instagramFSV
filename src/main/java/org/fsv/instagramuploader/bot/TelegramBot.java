@@ -2,6 +2,7 @@ package org.fsv.instagramuploader.bot;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.fsv.instagramuploader.ClubSelector;
@@ -14,6 +15,8 @@ import org.fsv.instagramuploader.men.ScoreCreator;
 import org.fsv.instagramuploader.model.ClubModel;
 import org.fsv.instagramuploader.model.GameModel;
 import org.fsv.instagramuploader.model.PlayerModel;
+import org.fsv.instagramuploader.service.BirthdayCreator;
+import org.fsv.instagramuploader.service.PlayerImageService;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
@@ -45,6 +48,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -54,9 +58,35 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     private final String botName;
     private final Controller controller;
-    private final List<Long> allowedChatIds = List.of(5047912799L, 1911405789L);
+    public static final long MAIN_USER_CHAT_ID = 5047912799L;
+    private final List<Long> allowedChatIds = List.of(MAIN_USER_CHAT_ID, 1911405789L);
     private final String botToken;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    public static class DirectMatchAction {
+        private final String action;
+        @Getter
+        private final String team;
+        private final Map<String, Object> gameData;
+
+        public DirectMatchAction(String action, String team, Map<String, Object> gameData) {
+            this.action = action;
+            this.team = team;
+            this.gameData = gameData != null ? new HashMap<>(gameData) : null;
+        }
+
+        public String getAction() {
+            return action;
+        }
+      
+      public Map<String, Object> getGameData() {
+            return gameData != null ? new HashMap<>(gameData) : null;
+        }
+    }
+
+    private final Map<String, DirectMatchAction> directActionRegistry = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger directActionCounter = new java.util.concurrent.atomic.AtomicInteger(1);
+
     private List<Map<String, Object>> bufferedGames;
     private Map<String, Object> bufferedGame;
     private ResultCreator resultCreator;
@@ -82,17 +112,23 @@ public class TelegramBot extends TelegramLongPollingBot {
     private int pendingLineupIndex;
     private String pendingLineupTrainer;
     private Integer pendingLineupMessageId;
+    private final BirthdayCreator birthdayCreator;
 
     private static final Duration SESSION_TIMEOUT = Duration.ofMinutes(5);
   private String activeChatId;
     private Instant lastActivity;
 
     public TelegramBot(String botName, String botToken) {
+        this(botName, botToken, new BirthdayCreator(new PlayerImageService()));
+    }
+
+    public TelegramBot(String botName, String botToken, BirthdayCreator birthdayCreator) {
         super(botToken);
         this.botName = botName;
         this.botToken = botToken;
-        controller = new Controller();
-        lineupCreator = new LineupCreator();
+        this.controller = new Controller();
+        this.lineupCreator = new LineupCreator();
+        this.birthdayCreator = birthdayCreator != null ? birthdayCreator : new BirthdayCreator(new PlayerImageService());
       ScheduledExecutorService timeoutExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "telegram-session-timeout");
         t.setDaemon(true);
@@ -229,8 +265,21 @@ public class TelegramBot extends TelegramLongPollingBot {
             sendStartMsg(chatId, "Ok!");
             return;
         }
+        if ("createBirthday".equals(lastCall)) {
+            resetAllFlows();
+            startBirthdayFlow(chatId);
+            return;
+        }
+        if (lastCall != null && lastCall.startsWith("birthday_player_")) {
+            handleBirthdayPlayerSelected(chatId, lastCall.substring("birthday_player_".length()));
+            return;
+        }
         if (lastCall != null && lastCall.startsWith("lineup_role_") && "lineup_role".equals(pendingLineupAction)) {
             handleLineupRoleCallback(chatId, lastCall.substring("lineup_role_".length()));
+            return;
+        }
+        if (lastCall != null && lastCall.startsWith("direct_act_")) {
+            handleDirectMatchAction(chatId, lastCall.substring("direct_act_".length()));
             return;
         }
         if (lastCall != null && lastCall.startsWith("clubselect_")) {
@@ -431,7 +480,7 @@ public class TelegramBot extends TelegramLongPollingBot {
             String awayName = getClubName(game.get("awayTeam"));
             String gameDate = getString(game, "gameDate");
             String datePrefix = "";
-            if (gameDate != null && !gameDate.isBlank()) {
+            if (!gameDate.isBlank()) {
                 datePrefix = formatDateForDisplay(gameDate) + " | ";
             }
             String gameInfo = datePrefix + competition + ": " + homeName + " - " + awayName;
@@ -465,7 +514,7 @@ public class TelegramBot extends TelegramLongPollingBot {
             String awayName = getClubName(game.get("awayTeam"));
             String gameDate = getString(game, "gameDate");
             String datePrefix = "";
-            if (gameDate != null && !gameDate.isBlank()) {
+            if (!gameDate.isBlank()) {
                 datePrefix = formatDateForDisplay(gameDate) + " | ";
             }
             String gameInfo = datePrefix + competition + ": " + homeName + " - " + awayName;
@@ -509,7 +558,7 @@ public class TelegramBot extends TelegramLongPollingBot {
                 LocalDate date = LocalDate.parse(rawDate, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
                 return date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
             }
-        } catch (Exception ignored) {
+        } catch (DateTimeParseException ignored) {
         }
         return rawDate;
     }
@@ -640,6 +689,10 @@ public class TelegramBot extends TelegramLongPollingBot {
       List<InlineKeyboardButton> row5 = new ArrayList<>();
       row5.add(createInlineButton("Spielbericht erstellen", "createResult"));
       keyboard.add(row5);
+
+      List<InlineKeyboardButton> rowBirthday = new ArrayList<>();
+      rowBirthday.add(createInlineButton("Geburtstagsbild erstellen", "createBirthday"));
+      keyboard.add(rowBirthday);
       
       List<InlineKeyboardButton> row6 = new ArrayList<>();
       row6.add(createInlineButton("Abbruch", "cancel"));
@@ -711,6 +764,8 @@ public class TelegramBot extends TelegramLongPollingBot {
             }
             player.setNumber(((Number) p.get("number")).intValue());
             player.setName(p.get("name") != null ? p.get("name").toString() : "");
+            Object nickObj = p.get("nickname") != null ? p.get("nickname") : p.get("spitzname");
+            if (nickObj != null) player.setNickname(nickObj.toString());
             player.setBirthday(p.get("birthday") != null ? p.get("birthday").toString() : "");
             player.setFirstTeam(true);
             player.setRole("absent");
@@ -1198,6 +1253,11 @@ public class TelegramBot extends TelegramLongPollingBot {
             sendStartMsg(chatId, "Abbruch.");
             return;
         }
+        if ("/geburtstag".equalsIgnoreCase(text.trim()) || "geburtstag".equalsIgnoreCase(text.trim())) {
+            resetAllFlows();
+            startBirthdayFlow(chatId);
+            return;
+        }
         if ("photo".equals(pendingMatchdayAction) && "fertig".equalsIgnoreCase(text)) {
             finalizeMatchdayPreview(chatId);
             return;
@@ -1455,6 +1515,55 @@ public class TelegramBot extends TelegramLongPollingBot {
         }
     }
 
+    private void handleDirectMatchAction(String chatId, String actionKey) {
+        DirectMatchAction directAction = directActionRegistry.get(actionKey);
+        if (directAction == null) {
+            sendStartMsg(chatId, "Diese Aktion ist abgelaufen oder nicht mehr verfügbar.");
+            return;
+        }
+        try {
+            resetAllFlows();
+            Map<String, Object> gData = directAction.getGameData();
+            this.bufferedGame = gData;
+            this.bufferedGames = new ArrayList<>(List.of(gData));
+            GameModel gameModel = new GameModel(new JSONObject(gData), directAction.getTeam());
+            gameModel.setMatchDay(getString(gData, "matchDay"));
+            log.info("Executing direct match action '{}' for team '{}' against matchDay '{}'", directAction.getAction(), directAction.getTeam(), gameModel.getMatchDay());
+            generateOrResolveClub(chatId, gameModel, directAction.getAction(), directAction.getTeam(), "0");
+        } catch (IOException | ParseException | RuntimeException e) {
+            log.error("Could not execute direct match action {}", actionKey, e);
+            sendStartMsg(chatId, "Fehler beim Ausführen der Aktion: " + e.getMessage());
+        }
+    }
+
+    public synchronized void sendAutomaticMatchReminder(String message, String buttonText, String action, String team, Map<String, Object> gameData) {
+        if (message == null || message.isBlank()) {
+            return;
+        }
+        String actionKey = "rem_" + directActionCounter.getAndIncrement();
+        directActionRegistry.put(actionKey, new DirectMatchAction(action, team, gameData));
+
+        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> keyboard = new ArrayList<>();
+        List<InlineKeyboardButton> row = new ArrayList<>();
+        row.add(createInlineButton(buttonText != null ? buttonText : "Aktion ausführen", "direct_act_" + actionKey));
+        keyboard.add(row);
+        markup.setKeyboard(keyboard);
+
+        for (Long chatId : allowedChatIds) {
+            SendMessage sendMessage = new SendMessage();
+            sendMessage.setChatId(chatId.toString());
+            sendMessage.setText(message);
+            sendMessage.setReplyMarkup(markup);
+            try {
+                execute(sendMessage);
+                log.info("Sent automatic match reminder with action '{}' to chat {}: {}", action, chatId, message);
+            } catch (TelegramApiException e) {
+                log.error("Could not send automatic match reminder to chat {}", chatId, e);
+            }
+        }
+    }
+
     public synchronized void sendAutomaticMatchHint(String message) {
         if (message == null || message.isBlank()) {
             return;
@@ -1469,6 +1578,195 @@ public class TelegramBot extends TelegramLongPollingBot {
             } catch (TelegramApiException e) {
                 log.error("Could not send automatic match hint to chat {}", chatId, e);
             }
+        }
+    }
+
+    public synchronized boolean sendAutomaticBirthdayPhoto(File photoFile, String caption) {
+        if (photoFile == null || !photoFile.exists()) {
+            log.error("Birthday photo file does not exist: {}", photoFile);
+            return false;
+        }
+        log.info("Sending automatic birthday photo exclusively to main user {}", MAIN_USER_CHAT_ID);
+        return sendBirthdayPhotoToChat(String.valueOf(MAIN_USER_CHAT_ID), photoFile, caption);
+    }
+
+    public synchronized boolean sendBirthdayPhoto(File photoFile, String caption) {
+        if (photoFile == null || !photoFile.exists()) {
+            log.error("Birthday photo file does not exist: {}", photoFile);
+            return false;
+        }
+        boolean anySuccess = false;
+        for (Long chatId : allowedChatIds) {
+            SendPhoto sendPhoto = new SendPhoto();
+            sendPhoto.setChatId(chatId.toString());
+            sendPhoto.setPhoto(new InputFile(photoFile));
+            if (caption != null && !caption.isBlank()) {
+                sendPhoto.setCaption(caption);
+            }
+            try {
+                execute(sendPhoto);
+                log.info("Sent birthday photo to chat {}: {}", chatId, photoFile.getName());
+                anySuccess = true;
+            } catch (TelegramApiException e) {
+                log.error("Could not send birthday photo to chat {}", chatId, e);
+            }
+        }
+        return anySuccess;
+    }
+
+    public synchronized boolean sendBirthdayPhotoToChat(String chatId, File photoFile, String caption) {
+        if (photoFile == null || !photoFile.exists()) {
+            log.error("Birthday photo file does not exist: {}", photoFile);
+            return false;
+        }
+        SendPhoto sendPhoto = new SendPhoto();
+        sendPhoto.setChatId(chatId);
+        sendPhoto.setPhoto(new InputFile(photoFile));
+        if (caption != null && !caption.isBlank()) {
+            sendPhoto.setCaption(caption);
+        }
+        try {
+            execute(sendPhoto);
+            log.info("Sent birthday photo to chat {}: {}", chatId, photoFile.getName());
+            return true;
+        } catch (TelegramApiException e) {
+            log.error("Could not send birthday photo to chat {}", chatId, e);
+            return false;
+        }
+    }
+
+    private void startBirthdayFlow(String chatId) {
+        try {
+            File file = new File("src/main/resources/templates/players.json");
+            JSONObject root = (JSONObject) new JSONParser().parse(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8));
+            JSONArray playersArray = root.get("players") instanceof JSONArray arr ? arr : new JSONArray();
+            LocalDate today = LocalDate.now(java.time.ZoneId.of("Europe/Berlin"));
+            List<PlayerModel> allPlayers = new ArrayList<>();
+            List<PlayerModel> todayBirthdays = new ArrayList<>();
+
+            for (Object o : playersArray) {
+                if (o instanceof JSONObject p) {
+                    PlayerModel pm = new PlayerModel();
+                    if (p.get("id") != null) {
+                        try {
+                            pm.setId(Integer.parseInt(p.get("id").toString()));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                    if (p.get("number") != null) {
+                        try {
+                            pm.setNumber(Integer.parseInt(p.get("number").toString()));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                    pm.setName(p.get("name") != null ? p.get("name").toString() : "");
+                    pm.setBirthday(p.get("birthday") != null ? p.get("birthday").toString() : "");
+                    if (p.get("imageFile") != null) {
+                        pm.setImageFile(p.get("imageFile").toString());
+                    }
+                    allPlayers.add(pm);
+                    if (pm.isBirthdayOn(today)) {
+                        todayBirthdays.add(pm);
+                    }
+                }
+            }
+
+            List<ImmutablePair<String, String>> buttons = new ArrayList<>();
+            for (PlayerModel p : todayBirthdays) {
+                buttons.add(new ImmutablePair<>("🎂 " + p.getName() + " (Heute!)", "birthday_player_" + p.getId()));
+            }
+
+            List<PlayerModel> upcoming = allPlayers.stream()
+                    .filter(p -> p.getBirthday() != null && !p.getBirthday().isBlank() && !todayBirthdays.contains(p))
+                    .sorted(Comparator.comparingInt(p -> calculateDaysUntilBirthday(p.getBirthday(), today)))
+                    .limit(6)
+                    .toList();
+
+            for (PlayerModel p : upcoming) {
+                buttons.add(new ImmutablePair<>(p.getName() + " (" + formatBirthdayShort(p.getBirthday()) + ")", "birthday_player_" + p.getId()));
+            }
+
+            buttons.add(new ImmutablePair<>("Abbruch", "cancel"));
+            sendMsg(chatId, "Wähle einen Spieler für die Geburtstagsglückwünsche:", createKeyboard(1, "birthdayselect", buttons));
+        } catch (IOException | ParseException | RuntimeException e) {
+            log.error("Could not load players for birthday flow", e);
+            sendStartMsg(chatId, "Fehler beim Laden der Spieler für Geburtstage.");
+        }
+    }
+
+    private int calculateDaysUntilBirthday(String birthday, LocalDate today) {
+        try {
+            LocalDate bday = LocalDate.parse(birthday.trim());
+            LocalDate nextBday = bday.withYear(today.getYear());
+            if (nextBday.isBefore(today)) {
+                nextBday = nextBday.plusYears(1);
+            }
+            return (int) java.time.temporal.ChronoUnit.DAYS.between(today, nextBday);
+        } catch (DateTimeParseException e) {
+            return 999;
+        }
+    }
+
+    private String formatBirthdayShort(String birthday) {
+        try {
+            LocalDate bday = LocalDate.parse(birthday.trim());
+            return bday.format(DateTimeFormatter.ofPattern("dd.MM."));
+        } catch (DateTimeParseException e) {
+            return birthday;
+        }
+    }
+
+    private void handleBirthdayPlayerSelected(String chatId, String playerIdStr) {
+        try {
+            int playerId = Integer.parseInt(playerIdStr);
+            File file = new File("src/main/resources/templates/players.json");
+            JSONObject root = (JSONObject) new JSONParser().parse(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8));
+            JSONArray playersArray = root.get("players") instanceof JSONArray arr ? arr : new JSONArray();
+            PlayerModel selected = null;
+            for (Object o : playersArray) {
+                if (o instanceof JSONObject p && p.get("id") != null && Integer.parseInt(p.get("id").toString()) == playerId) {
+                    selected = new PlayerModel();
+                    selected.setId(playerId);
+                    if (p.get("number") != null) selected.setNumber(Integer.parseInt(p.get("number").toString()));
+                    selected.setName(p.get("name") != null ? p.get("name").toString() : "");
+                    Object nickObj = p.get("nickname") != null ? p.get("nickname") : p.get("spitzname");
+                    if (nickObj != null) selected.setNickname(nickObj.toString());
+                    selected.setBirthday(p.get("birthday") != null ? p.get("birthday").toString() : "");
+                    if (p.get("imageFile") != null) selected.setImageFile(p.get("imageFile").toString());
+                    break;
+                }
+            }
+
+            if (selected == null) {
+                sendStartMsg(chatId, "Spieler nicht gefunden.");
+                return;
+            }
+
+            sendSimpleMsg(chatId, "Erstelle Geburtstagsbild für " + selected.getName() + "...");
+            BufferedImage img = birthdayCreator.createBirthdayImage(selected);
+            File saved = birthdayCreator.saveBirthdayImage(selected, img);
+
+            LocalDate today = LocalDate.now(java.time.ZoneId.of("Europe/Berlin"));
+            int age = selected.getAge(today);
+            String recipient = selected.getName();
+            if (selected.getNickname() != null && !selected.getNickname().isBlank() && !selected.getName().contains(selected.getNickname())) {
+                String firstName = selected.getFirstName();
+                String lastName = selected.getLastName();
+                if (!firstName.isBlank() && !lastName.isBlank()) {
+                    recipient = firstName + " '" + selected.getNickname().trim() + "' " + lastName;
+                } else {
+                    recipient = selected.getName() + " (" + selected.getNickname().trim() + ")";
+                }
+            }
+            String caption = age > 0
+                    ? String.format("🎂 Der FSV wünscht %s alles Gute zum %d. Geburtstag! 🎉", recipient, age)
+                    : String.format("🎂 Der FSV wünscht %s alles Gute zum Geburtstag! 🎉", recipient);
+
+            sendBirthdayPhotoToChat(chatId, saved, caption);
+            sendStartMsg(chatId, "Geburtstagsbild für " + selected.getName() + " erstellt!");
+        } catch (IOException | ParseException | RuntimeException e) {
+            log.error("Could not generate birthday image for player id {}", playerIdStr, e);
+            sendStartMsg(chatId, "Fehler beim Erstellen des Geburtstagsbildes: " + e.getMessage());
         }
     }
 

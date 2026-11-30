@@ -156,7 +156,12 @@
             availableFonts = await fontsResponse.json();
             document.getElementById('fontCount').textContent = availableFonts.length + ' verfügbare Schriften';
             fillTemplateSelect();
-            selectTemplate(templateSelect.value || Object.keys(configuration.templates)[0]);
+            const urlParams = new URLSearchParams(window.location.search);
+            const initialTemplate = urlParams.get('template');
+            const targetTemplate = (initialTemplate && configuration.templates[initialTemplate])
+                ? initialTemplate
+                : (templateSelect.value || Object.keys(configuration.templates)[0]);
+            selectTemplate(targetTemplate);
             setStatus('Konfiguration geladen.', '#2e7d32');
         } catch (error) {
             setStatus('Konfiguration konnte nicht geladen werden.', '#c62828');

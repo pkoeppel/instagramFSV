@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
         {id: 'men-result', label: 'Herren Spielbericht', href: '/pages/men/result-men.html'},
         {id: 'youth-matchday', label: 'Kids Spieltag', href: '/pages/youth/matchday-youth.html'},
         {id: 'youth-result', label: 'Kids Ergebnis', href: '/pages/youth/result-youth.html'},
+        {id: 'birthday', label: 'Geburtstag', href: '/pages/birthday.html'},
         {id: 'add-team', label: 'Team anlegen', href: '/pages/addTeam.html'},
         {id: 'players', label: 'Spieler', href: '/pages/players.html'},
         {id: 'settings', label: 'Einstellungen', href: '/pages/changeTemplates.html'},

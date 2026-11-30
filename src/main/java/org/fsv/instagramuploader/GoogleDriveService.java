@@ -14,6 +14,7 @@ import com.google.api.services.drive.DriveScopes;
 import com.google.api.services.drive.model.FileList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -23,24 +24,50 @@ import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
-public class GoogleDriveService {
+@Service
+public final class GoogleDriveService {
 	private static final Logger logger = LoggerFactory.getLogger(GoogleDriveService.class);
 	private static final String APPLICATION_NAME = "Instagram Uploader";
 	private static final GsonFactory JSON_FACTORY = GsonFactory.getDefaultInstance();
 	private static final String CREDENTIALS_FILE_PATH = "src/main/resources/templates/googleCred.json";
 	private static final String TOKENS_DIRECTORY_PATH = "tokens"; // Ordner für gespeicherte Refresh-Tokens
+
+	public static final String FOLDER_FRONTAL_ID = "13LlItQJV3BhqqVOG760cZNG9Zj2tNINu";
+	public static final String FOLDER_SEITLICH_ID = "1qUvNVc4XM5AXbA9iKK0a8hi4qhPr5kRh";
 	
 	private Drive drive;
 	private String targetFolderId;
 	
+	public GoogleDriveService() {
+		initDrive();
+	}
+
 	public GoogleDriveService(String team, String folderName, String dateFolder) {
+		initDrive();
+		if (drive != null) {
+			try {
+				// Ordnerstruktur: Meine Ablage -> Bilder -> Spieltage -> <Team> -> <Gegner> -> <Datum>
+				String bilderFolderId = "1mcuySGtiAw6O9bE17xthqeKU_I1jBz6d";
+				String spieltageFolderId = getFolder(bilderFolderId, "Spieltage");
+				String teamFolderId = getFolder(spieltageFolderId, resolveTeamFolderName(team));
+				String opponentFolderId = getFolder(teamFolderId, folderName);
+				this.targetFolderId = getFolder(opponentFolderId, dateFolder);
+			} catch (IOException e) {
+				logger.error("Fehler beim Initialisieren der Spieltage-Ordnerstruktur", e);
+			}
+		}
+	}
+
+	private void initDrive() {
 		try {
 			// 1. Load Client Secrets
 			File credentialsFile = new File(CREDENTIALS_FILE_PATH);
 			if (!credentialsFile.exists()) {
-				throw new FileNotFoundException("Credentials-Datei nicht gefunden unter: " + credentialsFile.getAbsolutePath());
+				logger.warn("Credentials-Datei nicht gefunden unter: {}", credentialsFile.getAbsolutePath());
+				return;
 			}
 			GoogleClientSecrets clientSecrets;
 			try (InputStream in = Files.newInputStream(credentialsFile.toPath())) {
@@ -57,7 +84,7 @@ public class GoogleDriveService {
 			
 			Credential credential = flow.loadCredential("user");
 			if (credential == null) {
-				logger.error("Kein gespeichertes Token gefunden! Authentifizierung auf dem Server nicht möglich.");
+				logger.warn("Kein gespeichertes Token gefunden! Authentifizierung auf dem Server nicht möglich.");
 				return;
 			}
 			
@@ -65,17 +92,14 @@ public class GoogleDriveService {
 			drive = new Drive.Builder(GoogleNetHttpTransport.newTrustedTransport(), JSON_FACTORY, credential)
 							.setApplicationName(APPLICATION_NAME)
 							.build();
-			
-			// Ordnerstruktur: Meine Ablage -> Bilder -> Spieltage -> <Team> -> <Gegner> -> <Datum>
-			String bilderFolderId = "1mcuySGtiAw6O9bE17xthqeKU_I1jBz6d";
-			String spieltageFolderId = getFolder(bilderFolderId, "Spieltage");
-			String teamFolderId = getFolder(spieltageFolderId, resolveTeamFolderName(team));
-			String opponentFolderId = getFolder(teamFolderId, folderName);
-			this.targetFolderId = getFolder(opponentFolderId, dateFolder);
-			
+			logger.info("Google Drive service initialized successfully.");
 		} catch (IOException | GeneralSecurityException e) {
-			logger.error("Fehler bei OAuth-Autorisierung", e);
+			logger.error("Fehler bei OAuth-Autorisierung für Google Drive", e);
 		}
+	}
+
+	public boolean isAvailable() {
+		return drive != null;
 	}
 	
 	private String resolveTeamFolderName(String team) {
@@ -178,6 +202,107 @@ public class GoogleDriveService {
 		} finally {
 			if (tempFile != null && !tempFile.delete()) {
 				logger.warn("Could not delete temp file '{}'", tempFile.getAbsolutePath());
+			}
+		}
+	}
+
+	public String uploadFileToFolderId(File file, String folderId, String driveFileName) {
+		if (drive == null) {
+			logger.error("Skipping Google Drive upload for '{}': drive service is not initialized", driveFileName);
+			return null;
+		}
+		if (folderId == null || folderId.isBlank()) {
+			logger.error("Skipping Google Drive upload for '{}': folder ID is null or blank", driveFileName);
+			return null;
+		}
+		com.google.api.services.drive.model.File fileMetadata = new com.google.api.services.drive.model.File();
+		fileMetadata.setParents(Collections.singletonList(folderId));
+		fileMetadata.setName(driveFileName);
+		String mimeType = (driveFileName != null && driveFileName.toLowerCase(Locale.ROOT).endsWith(".png")) ? "image/png" : "image/jpeg";
+		FileContent mediaContent = new FileContent(mimeType, file);
+		try {
+			com.google.api.services.drive.model.File uploaded = drive.files().create(fileMetadata, mediaContent)
+					.setFields("id, name")
+					.setSupportsAllDrives(true)
+					.execute();
+			logger.info("Uploaded player file '{}' to Google Drive folder '{}': id='{}'", driveFileName, folderId, uploaded.getId());
+			return uploaded.getId();
+		} catch (IOException e) {
+			logger.error("Could not upload player file '{}' to Google Drive folder '{}'", driveFileName, folderId, e);
+			return null;
+		}
+	}
+
+	public boolean deleteFile(String fileId) {
+		if (drive == null || fileId == null || fileId.isBlank()) {
+			return false;
+		}
+		try {
+			drive.files().delete(fileId)
+					.setSupportsAllDrives(true)
+					.execute();
+			logger.info("Deleted Google Drive file with id='{}'", fileId);
+			return true;
+		} catch (IOException e) {
+			logger.error("Could not delete Google Drive file id='{}'", fileId, e);
+			return false;
+		}
+	}
+
+	public List<com.google.api.services.drive.model.File> findFilesInFolder(String folderId, String searchName) {
+		if (drive == null || folderId == null || folderId.isBlank()) {
+			return Collections.emptyList();
+		}
+		try {
+			String q = "'" + folderId + "' in parents and trashed = false";
+			if (searchName != null && !searchName.isBlank()) {
+				String escaped = searchName.replace("'", "\\'");
+				q += " and name contains '" + escaped + "'";
+			}
+			FileList result = drive.files().list()
+					.setQ(q)
+					.setFields("files(id, name)")
+					.setSupportsAllDrives(true)
+					.setIncludeItemsFromAllDrives(true)
+					.execute();
+			return result.getFiles() != null ? result.getFiles() : Collections.emptyList();
+		} catch (IOException e) {
+			logger.error("Could not query files in Google Drive folder '{}' with query '{}'", folderId, searchName, e);
+			return Collections.emptyList();
+		}
+	}
+
+	public void deleteFilesByNameInFolder(String folderId, String searchName) {
+		List<com.google.api.services.drive.model.File> files = findFilesInFolder(folderId, searchName);
+		for (com.google.api.services.drive.model.File f : files) {
+			logger.info("Deleting matching file '{}' (id={}) from folder {}", f.getName(), f.getId(), folderId);
+			deleteFile(f.getId());
+		}
+	}
+
+	public void deletePlayerImages(String playerName, String frontalDriveId, String seitlichDriveId, String frontalFileName, String seitlichFileName) {
+		if (drive == null) {
+			logger.warn("Skipping Google Drive player image deletion: Drive service is not available.");
+			return;
+		}
+		if (frontalDriveId != null && !frontalDriveId.isBlank()) {
+			deleteFile(frontalDriveId);
+		}
+		if (seitlichDriveId != null && !seitlichDriveId.isBlank()) {
+			deleteFile(seitlichDriveId);
+		}
+		if (frontalFileName != null && !frontalFileName.isBlank()) {
+			deleteFilesByNameInFolder(FOLDER_FRONTAL_ID, frontalFileName);
+		}
+		if (seitlichFileName != null && !seitlichFileName.isBlank()) {
+			deleteFilesByNameInFolder(FOLDER_SEITLICH_ID, seitlichFileName);
+		}
+		if (playerName != null && !playerName.isBlank()) {
+			String[] parts = playerName.trim().split("\\s+");
+			String lastName = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+			if (lastName.length() >= 3) {
+				deleteFilesByNameInFolder(FOLDER_FRONTAL_ID, lastName);
+				deleteFilesByNameInFolder(FOLDER_SEITLICH_ID, lastName);
 			}
 		}
 	}

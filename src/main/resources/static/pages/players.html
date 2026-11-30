@@ -426,11 +426,45 @@
                     </div>
 
                     <div class="form-group">
+                        <label for="playerNickname">Spitzname</label>
+                        <input id="playerNickname" type="text" placeholder="z. B. Maxi (für Geburtstagsbeitrag)">
+                    </div>
+
+                    <div class="form-group">
                         <label for="playerBirthday">Geburtstag</label>
                         <input id="playerBirthday" type="date">
                     </div>
 
                     <div class="form-group">
+                        <label for="playerImageFile">Spielerbild (Zuordnung)</label>
+                        <select id="playerImageFile">
+                            <option value="">-- Automatisch erkennen --</option>
+                        </select>
+                        <small id="imageHint" style="color: #666; font-size: 12px; margin-top: 2px;"></small>
+                    </div>
+
+                    <div class="form-group full-width" style="background: #eef4fb; border-left: 4px solid #1976d2; padding: 12px 16px; border-radius: 6px; box-sizing: border-box;">
+                        <div style="font-weight: bold; color: #1565c0; font-size: 14px; margin-bottom: 4px;">ℹ️ Voraussetzungen für Spielerfotos</div>
+                        <div style="color: #333; font-size: 13px; line-height: 1.5;">
+                            • Format / Auflösung: <strong>1920:1080px</strong><br>
+                            • Hintergrund: <strong>ausgeschnitten (freigestellt / transparenter Hintergrund)</strong><br>
+                            • Beim Anlegen/Speichern werden die Bilder automatisch in die jeweiligen Google Drive Ordner hochgeladen (Frontal & Seitlich für Geburtstag). Beim Löschen eines Spielers werden diese wieder entfernt.
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="playerFrontalFile">Frontal-Foto hochladen (Google Drive)</label>
+                        <input id="playerFrontalFile" type="file" accept="image/png,image/jpeg">
+                        <small id="frontalFileHint" style="color: #666; font-size: 12px; margin-top: 2px;"></small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="playerSeitlichFile">Seitlich-Foto hochladen (für Geburtstag & Google Drive)</label>
+                        <input id="playerSeitlichFile" type="file" accept="image/png,image/jpeg">
+                        <small id="seitlichFileHint" style="color: #666; font-size: 12px; margin-top: 2px;"></small>
+                    </div>
+
+                    <div class="form-group full-width">
                         <label>Mannschaftszuordnung</label>
                         <label class="checkbox-container" for="playerFirstTeam">
                             <input id="playerFirstTeam" type="checkbox" checked>
@@ -451,7 +485,27 @@
 
 <script>
     let allPlayers = [];
+    let availableImages = [];
     let selectedPlayerId = null;
+
+    async function loadPlayerImages() {
+        try {
+            const res = await fetch(window.location.origin + '/getPlayerImages');
+            if (res.ok) {
+                availableImages = await res.json();
+                const sel = document.getElementById('playerImageFile');
+                sel.innerHTML = '<option value="">-- Automatisch erkennen --</option>';
+                availableImages.forEach(img => {
+                    const opt = document.createElement('option');
+                    opt.value = img;
+                    opt.textContent = img;
+                    sel.appendChild(opt);
+                });
+            }
+        } catch (e) {
+            console.warn('Could not load player images', e);
+        }
+    }
 
     async function loadPlayers(keepSelectedId = null) {
         try {
@@ -488,6 +542,7 @@
         const filtered = allPlayers.filter(p => {
             const matchesQuery = !query ||
                 (p.name && p.name.toLowerCase().includes(query)) ||
+                (p.nickname && p.nickname.toLowerCase().includes(query)) ||
                 (p.number !== undefined && String(p.number).includes(query));
 
             const isFirst = p.firstTeam === true || p.firstTeam === 'true' || p.firstTeam === 1;
@@ -528,8 +583,9 @@
             // Name
             const nameSpan = document.createElement('span');
             nameSpan.className = 'player-name-text';
-            nameSpan.textContent = p.name;
-            nameSpan.title = p.name;
+            const nickDisplay = p.nickname ? ` ("${p.nickname}")` : '';
+            nameSpan.textContent = p.name + nickDisplay;
+            nameSpan.title = p.name + nickDisplay;
             nameSpan.addEventListener('click', () => selectPlayer(p.id));
 
             // Small Action Icons
@@ -591,8 +647,42 @@
         document.getElementById('playerId').value = player.id;
         document.getElementById('playerNumber').value = player.number;
         document.getElementById('playerName').value = player.name;
+        document.getElementById('playerNickname').value = player.nickname || '';
         document.getElementById('playerBirthday').value = player.birthday || '';
         document.getElementById('playerFirstTeam').checked = player.firstTeam === true || player.firstTeam === 'true' || player.firstTeam === 1;
+        document.getElementById('playerImageFile').value = player.imageFile || '';
+        const hintEl = document.getElementById('imageHint');
+        if (player.resolvedImageFile) {
+            hintEl.textContent = 'Erkanntes Bild: ' + player.resolvedImageFile;
+            hintEl.style.color = '#2e7d32';
+        } else if (player.imageFile) {
+            hintEl.textContent = 'Festgelegtes Bild: ' + player.imageFile;
+            hintEl.style.color = '#2e7d32';
+        } else {
+            hintEl.textContent = 'Kein passendes Spielerbild gefunden';
+            hintEl.style.color = '#c62828';
+        }
+
+        document.getElementById('playerFrontalFile').value = '';
+        document.getElementById('playerSeitlichFile').value = '';
+        const frontalHint = document.getElementById('frontalFileHint');
+        if (player.frontalImageFile) {
+            frontalHint.textContent = 'Aktuell: ' + player.frontalImageFile + (player.frontalDriveId ? ' (in Google Drive)' : '');
+            frontalHint.style.color = '#2e7d32';
+        } else {
+            frontalHint.textContent = 'Kein Frontal-Foto hochgeladen';
+            frontalHint.style.color = '#888';
+        }
+
+        const seitlichHint = document.getElementById('seitlichFileHint');
+        const activeSeitlich = player.seitlichImageFile || player.imageFile;
+        if (activeSeitlich) {
+            seitlichHint.textContent = 'Aktuell: ' + activeSeitlich + (player.seitlichDriveId ? ' (in Google Drive)' : '');
+            seitlichHint.style.color = '#2e7d32';
+        } else {
+            seitlichHint.textContent = 'Kein Seitlich-Foto hochgeladen';
+            seitlichHint.style.color = '#888';
+        }
 
         document.getElementById('editorTitle').textContent = `Spieler bearbeiten: ${player.name}`;
         document.getElementById('editorSubtitle').textContent = `Trikotnummer #${player.number} · Zugehörigkeit und Daten anpassen.`;
@@ -607,7 +697,14 @@
 
         document.getElementById('playerForm').reset();
         document.getElementById('playerId').value = '';
+        document.getElementById('playerNickname').value = '';
         document.getElementById('playerFirstTeam').checked = true;
+        document.getElementById('playerImageFile').value = '';
+        document.getElementById('imageHint').textContent = '';
+        document.getElementById('playerFrontalFile').value = '';
+        document.getElementById('playerSeitlichFile').value = '';
+        document.getElementById('frontalFileHint').textContent = '';
+        document.getElementById('seitlichFileHint').textContent = '';
 
         document.getElementById('editorTitle').textContent = 'Neuen Spieler anlegen';
         document.getElementById('editorSubtitle').textContent = 'Trage die Spielerinformationen ein und speichere sie ab.';
@@ -622,27 +719,40 @@
         const idVal = document.getElementById('playerId').value.trim();
         const numberVal = parseInt(document.getElementById('playerNumber').value, 10);
         const nameVal = document.getElementById('playerName').value.trim();
+        const nicknameVal = document.getElementById('playerNickname').value.trim();
         const birthdayVal = document.getElementById('playerBirthday').value.trim();
         const firstTeamVal = document.getElementById('playerFirstTeam').checked;
+        const imageFileVal = document.getElementById('playerImageFile').value.trim();
+        const frontalFileInput = document.getElementById('playerFrontalFile');
+        const seitlichFileInput = document.getElementById('playerSeitlichFile');
 
         if (!nameVal || isNaN(numberVal) || numberVal < 1) {
             showStatus('Bitte eine gültige Trikotnummer und einen Namen eingeben.', 'error');
             return;
         }
 
-        const payload = {
-            id: idVal ? parseInt(idVal, 10) : null,
-            number: numberVal,
-            name: nameVal,
-            birthday: birthdayVal,
-            firstTeam: firstTeamVal
-        };
+        const formData = new FormData();
+        if (idVal) {
+            formData.append('id', idVal);
+        }
+        formData.append('number', numberVal);
+        formData.append('name', nameVal);
+        formData.append('nickname', nicknameVal);
+        formData.append('birthday', birthdayVal);
+        formData.append('firstTeam', firstTeamVal);
+        formData.append('imageFile', imageFileVal);
+
+        if (frontalFileInput.files && frontalFileInput.files[0]) {
+            formData.append('frontalFile', frontalFileInput.files[0]);
+        }
+        if (seitlichFileInput.files && seitlichFileInput.files[0]) {
+            formData.append('seitlichFile', seitlichFileInput.files[0]);
+        }
 
         try {
             const response = await fetch(window.location.origin + '/savePlayer', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: formData
             });
 
             if (!response.ok) {
@@ -651,8 +761,9 @@
             }
 
             const isEdit = Boolean(idVal);
-            showStatus(`Spieler "${nameVal}" wurde erfolgreich ${isEdit ? 'aktualisiert' : 'angelegt'}.`, 'success');
-            await loadPlayers(payload.id);
+            showStatus(`Spieler "${nameVal}" wurde erfolgreich ${isEdit ? 'aktualisiert' : 'angelegt'}. Fotos wurden synchronisiert.`, 'success');
+            await loadPlayerImages();
+            await loadPlayers(idVal ? parseInt(idVal, 10) : null);
         } catch (e) {
             showStatus('Fehler beim Speichern: ' + e.message, 'error');
         }
@@ -702,7 +813,10 @@
         }, 5000);
     }
 
-    window.addEventListener('load', () => loadPlayers());
+    window.addEventListener('load', async () => {
+        await loadPlayerImages();
+        await loadPlayers();
+    });
 </script>
 </body>
 </html>

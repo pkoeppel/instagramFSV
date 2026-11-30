@@ -21,12 +21,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -393,16 +398,45 @@ public class Helper {
 	return lastThu.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
  }
 
+ public static BufferedImage readImage(InputStream inputStream) throws IOException {
+	if (inputStream == null) {
+		return null;
+	}
+	ImageInputStream iis = ImageIO.createImageInputStream(inputStream);
+	if (iis == null) {
+		return null;
+	}
+	try (iis) {
+		Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
+		if (!readers.hasNext()) {
+			return null;
+		}
+		ImageReader reader = readers.next();
+		try {
+			reader.setInput(iis);
+			return reader.read(0);
+		} finally {
+			reader.dispose();
+		}
+	}
+ }
+
  public static void deleteTempTxt(JSONObject delMatch, String file) throws IOException {
-	String filePath = "src/main/resources/templates/" + file + ".json";
+	String safeFile = file.replaceAll("[^a-zA-Z0-9_-]", "");
+	Path basePath = Paths.get("src/main/resources/templates").toAbsolutePath().normalize();
+	Path targetPath = basePath.resolve(safeFile + ".json").normalize();
+	if (!targetPath.startsWith(basePath)) {
+		throw new SecurityException("Invalid file: " + file);
+	}
+	File f = targetPath.toFile();
 	JSONArray matches;
-	try (InputStreamReader reader = new InputStreamReader(new FileInputStream(filePath), StandardCharsets.UTF_8)) {
+	try (InputStreamReader reader = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
 	 matches = (JSONArray) new JSONParser().parse(reader);
 	} catch (ParseException e) {
-	 throw new IOException("Could not parse " + filePath, e);
+	 throw new IOException("Could not parse " + targetPath, e);
 	}
 	matches.remove(delMatch);
-	try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8)) {
+	try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
 	 writer.write(matches.toJSONString());
 	}
  }
@@ -413,13 +447,22 @@ public class Helper {
  }
 
  public static void savePicture(BufferedImage img, String pathURL, String fileName) throws IOException {
-	File dir = new File(pathURL);
+	Path baseDir = Paths.get("src/main/resources/save").toAbsolutePath().normalize();
+	Path resolvedDir = Paths.get(pathURL).toAbsolutePath().normalize();
+	if (!resolvedDir.startsWith(baseDir)) {
+		throw new SecurityException("Invalid save path: " + pathURL);
+	}
+	File dir = resolvedDir.toFile();
 	if (!dir.exists() && !dir.mkdirs()) {
 	 throw new IOException("Could not create directory: " + dir.getAbsolutePath());
 	}
-	File fileToSafe = new File(dir, fileName + ".jpeg");
-	ImageIO.write(img, "jpeg", fileToSafe);
-	logger.debug("Saved picture '{}'", fileToSafe.getAbsolutePath());
+	String safeFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+	Path targetFile = resolvedDir.resolve(safeFileName + ".jpeg").normalize();
+	if (!targetFile.startsWith(baseDir)) {
+		throw new SecurityException("Invalid target file: " + fileName);
+	}
+	ImageIO.write(img, "jpeg", targetFile.toFile());
+	logger.debug("Saved picture '{}'", targetFile.toAbsolutePath());
  }
 
  public static boolean isNumeric(String str) {
@@ -428,6 +471,34 @@ public class Helper {
 	 return true;
 	} catch (NumberFormatException e) {
 	 return false;
+	}
+ }
+
+ public static BufferedImage loadClubLogo(ClubModel club) throws IOException {
+	if (club == null) {
+		return null;
+	}
+	String saveName = club.getSaveName();
+	if (saveName == null || saveName.isBlank()) {
+		String dir = club.getClubLogoDir();
+		if (dir != null && !dir.isBlank()) {
+			Path p = Paths.get(dir).getFileName();
+			if (p != null) {
+				saveName = p.toString().replaceFirst("\\.png$", "");
+			}
+		}
+	}
+	if (saveName == null || saveName.isBlank()) {
+		return null;
+	}
+	String safeName = saveName.replaceAll("[^a-zA-Z0-9._-]", "");
+	Path logosBase = Paths.get("src/main/resources/pictures/teamlogos").toAbsolutePath().normalize();
+	Path logoFile = logosBase.resolve(safeName + ".png").normalize();
+	if (!logoFile.startsWith(logosBase) || !Files.exists(logoFile)) {
+		return null;
+	}
+	try (InputStream in = new FileInputStream(logoFile.toFile())) {
+		return readImage(in);
 	}
  }
 

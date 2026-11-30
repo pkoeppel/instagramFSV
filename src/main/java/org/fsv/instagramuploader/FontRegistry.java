@@ -13,6 +13,7 @@ import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,16 +90,17 @@ public final class FontRegistry {
 
  private static void registerCustomFonts() {
 	for (Path directory : fontDirectories()) {
-	 if (!Files.isDirectory(directory)) {
+	 Path safeDir = directory.toAbsolutePath().normalize();
+	 if (!Files.isDirectory(safeDir)) {
 		continue;
 	 }
-	 try (Stream<Path> paths = Files.walk(directory)) {
+	 try (Stream<Path> paths = Files.walk(safeDir)) {
 		paths.filter(Files::isRegularFile)
 						.filter(FontRegistry::isFontFile)
 						.sorted(Comparator.comparing(Path::toString))
 						.forEach(FontRegistry::registerFont);
 	 } catch (IOException e) {
-		logger.warn("Could not scan font directory '{}'", directory, e);
+		logger.warn("Could not scan font directory '{}'", safeDir, e);
 	 }
 	}
  }
@@ -108,8 +110,11 @@ public final class FontRegistry {
 	result.add(PROJECT_FONTS);
 	result.add(DEPLOYMENT_FONTS);
 	String externalDirectory = System.getenv("INSTAGRAM_FONTS_DIR");
-	if (externalDirectory != null && !externalDirectory.isBlank()) {
-	 result.add(Paths.get(externalDirectory));
+	if (externalDirectory != null && !externalDirectory.isBlank() && !externalDirectory.contains("..")) {
+		File f = new File(externalDirectory);
+		if (f.isDirectory()) {
+			result.add(f.toPath().toAbsolutePath().normalize());
+		}
 	}
 	return result;
  }

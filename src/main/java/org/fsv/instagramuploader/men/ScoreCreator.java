@@ -32,11 +32,20 @@ public class ScoreCreator {
             savePath = game.getSaveGameDate() + "_" + game.getCompetition() + "_" + home.getSaveName() + "_" + away.getSaveName();
             game.setSavePath(savePath);
         }
-        Path directory = Path.of(SAVE_PATH, savePath);
+        Path baseDir = Path.of(SAVE_PATH).toAbsolutePath().normalize();
+        String safeSavePath = savePath.replaceAll("[^a-zA-Z0-9._-]", "_");
+        Path directory = baseDir.resolve(safeSavePath).normalize();
+        if (!directory.startsWith(baseDir)) {
+            throw new SecurityException("Invalid save path: " + savePath);
+        }
         Files.createDirectories(directory);
         String template = halftime ? "halftimeTemp.png" : "finishTemp.png";
         String fileName = halftime ? "Halbzeit.png" : "Endstand.png";
-        return render(template, score, home, away, directory.resolve(fileName));
+        Path target = directory.resolve(fileName).normalize();
+        if (!target.startsWith(baseDir)) {
+            throw new SecurityException("Invalid target file path: " + fileName);
+        }
+        return render(template, score, home, away, target);
     }
 
     private String render(String templateName, String score, ClubModel home, ClubModel away, Path target) throws IOException {
@@ -52,7 +61,7 @@ public class ScoreCreator {
     }
 
     private void drawLogo(BufferedImage background, ClubModel club, String coordinate) throws IOException {
-        BufferedImage logo = ImageIO.read(new File(club.getClubLogoDir()));
+        BufferedImage logo = Helper.loadClubLogo(club);
         if (logo == null) {
             throw new IOException("Could not read logo for " + club.getClubName());
         }

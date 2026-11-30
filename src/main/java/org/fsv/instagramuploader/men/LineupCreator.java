@@ -141,12 +141,7 @@ public class LineupCreator {
 	}
 
 	private void drawLogo(BufferedImage background, ClubModel club, String position) throws IOException {
-		String logoPath = club.getClubLogoDir();
-		if (logoPath == null || !Files.exists(Paths.get(logoPath))) {
-			logger.warn("Club logo for '{}' not found at {}", club.getClubName(), logoPath);
-			return;
-		}
-		BufferedImage logo = ImageIO.read(new File(logoPath));
+		BufferedImage logo = Helper.loadClubLogo(club);
 		if (logo == null) {
 			logger.warn("Could not read club logo for '{}'", club.getClubName());
 			return;

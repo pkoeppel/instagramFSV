@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Geburtstagsglückwünsche</title>
+    <link href="../style.css" rel="stylesheet">
+    <script src="../js/navigation.js" defer></script>
+    <style>
+        .birthday-page {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+
+        .birthday-layout {
+            display: grid;
+            grid-template-columns: 420px minmax(0, 1fr);
+            gap: 24px;
+            align-items: start;
+            margin-top: 14px;
+        }
+
+        .card {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        .card h2 {
+            margin: 0 0 12px;
+            font-size: 18px;
+            color: #222;
+        }
+
+        .today-banner {
+            background: linear-gradient(135deg, #7f1018, #b71c1c);
+            color: white;
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 12px rgba(127,16,24,0.25);
+            display: none;
+        }
+
+        .today-banner.active {
+            display: block;
+        }
+
+        .today-banner h3 {
+            margin: 0 0 6px;
+            font-size: 19px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .today-list {
+            margin: 8px 0 0;
+            padding: 0;
+            list-style: none;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .today-item-btn {
+            background: rgba(255,255,255,0.2);
+            color: #fff;
+            border: 1px solid rgba(255,255,255,0.4);
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .today-item-btn:hover {
+            background: #fff;
+            color: #7f1018;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 16px;
+        }
+
+        .form-group label {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .form-group select,
+        .form-group input[type="text"] {
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 40px;
+            padding: 8px 12px;
+            font-size: 14px;
+            border: 1px solid #bbb;
+            border-radius: 5px;
+            background: #fff;
+        }
+
+        .form-hint {
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+        }
+
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-action {
+            min-height: 42px;
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: bold;
+            border: 0;
+            border-radius: 5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: filter 0.15s;
+        }
+
+        .btn-action:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-telegram {
+            background: #0088cc;
+            color: white;
+        }
+
+        .btn-download {
+            background: #2e7d32;
+            color: white;
+        }
+
+        .btn-preview {
+            background: #f0f0f0;
+            color: #333;
+            border: 1px solid #ccc;
+        }
+
+        .btn-designer {
+            background: #fff;
+            color: #555;
+            border: 1px dashed #999;
+            text-decoration: none;
+        }
+
+        .preview-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #333;
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 500px;
+        }
+
+        .preview-img {
+            max-width: 100%;
+            max-height: 75vh;
+            border-radius: 6px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            display: block;
+        }
+
+        .preview-placeholder {
+            color: #bbb;
+            font-size: 16px;
+            text-align: center;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255,255,255,0.2);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 12px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .status-box {
+            display: none;
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .status-box.success {
+            display: block;
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #c8e6c9;
+        }
+
+        .status-box.error {
+            display: block;
+            background: #ffebee;
+            color: #c62828;
+            border: 1px solid #ffcdd2;
+        }
+
+        .upcoming-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            margin-top: 10px;
+        }
+
+        .upcoming-table th, .upcoming-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+        }
+
+        .upcoming-table th {
+            color: #666;
+            font-weight: normal;
+        }
+
+        .upcoming-table tr {
+            cursor: pointer;
+        }
+
+        .upcoming-table tr:hover {
+            background: #f9f9f9;
+        }
+
+        .tag-today {
+            background: #c62828;
+            color: white;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+
+        @media (max-width: 900px) {
+            .birthday-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+<header class="app-header" data-active="birthday"></header>
+<main class="birthday-page">
+    <div id="statusMessage" class="status-box"></div>
+
+    <div id="todayBanner" class="today-banner">
+        <h3>🎉 Geburtstagskind des Tages!</h3>
+        <p id="todayText" style="margin: 0; font-size: 14px;">Folgende Spieler haben heute Geburtstag:</p>
+        <div id="todayList" class="today-list"></div>
+    </div>
+
+    <div class="birthday-layout">
+        <!-- Linke Spalte: Konfiguration -->
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+            <section class="card">
+                <h2>Spieler auswählen</h2>
+
+                <div class="form-group">
+                    <label for="playerSelect">Spieler</label>
+                    <select id="playerSelect" onchange="onPlayerSelected()">
+                        <option value="">Lade Spieler...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="firstNameInput">Angezeigter Name (Spitzname / Vorname)</label>
+                    <input id="firstNameInput" type="text" placeholder="z. B. Kai">
+                    <div class="form-hint">Erscheint im mittleren Namensbalken des Bildes (standardmäßig Spitzname, sonst Vorname).</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="imageSelect">Spielerbild</label>
+                    <select id="imageSelect" onchange="updatePreview()">
+                        <option value="">-- Automatisch erkanntes Bild --</option>
+                    </select>
+                    <div id="imageStatusHint" class="form-hint"></div>
+                </div>
+
+                <div class="button-group">
+                    <button type="button" class="btn-action btn-preview" onclick="updatePreview()">
+                        🔄 Vorschau aktualisieren
+                    </button>
+                    <button type="button" class="btn-action btn-telegram" id="btnTelegram" onclick="sendToTelegram()">
+                        ✈️ Per Telegram senden
+                    </button>
+                    <button type="button" class="btn-action btn-download" id="btnDownload" onclick="downloadImage()">
+                        💾 Bild herunterladen
+                    </button>
+                    <a href="coordinates.html?template=birthday" class="btn-action btn-designer">
+                        🎨 Vorlage im Designer anpassen
+                    </a>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Nächste Geburtstage</h2>
+                <div style="max-height: 250px; overflow-y: auto;">
+                    <table class="upcoming-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Datum</th>
+                                <th>Alter</th>
+                                <th>In</th>
+                            </tr>
+                        </thead>
+                        <tbody id="upcomingTableBody">
+                            <tr><td colspan="4" style="text-align: center; color: #888;">Lade Geburtstage...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- Rechte Spalte: Live-Vorschau -->
+        <section class="card" style="padding: 16px;">
+            <h2 style="margin-bottom: 12px;">Vorschau</h2>
+            <div class="preview-wrapper" id="previewContainer">
+                <div id="placeholderText" class="preview-placeholder">Bitte einen Spieler auswählen.</div>
+                <img id="previewImage" class="preview-img" alt="Geburtstagsbild Vorschau" style="display: none;">
+            </div>
+        </section>
+    </div>
+</main>
+
+<script>
+    let players = [];
+    let playerImages = [];
+    let currentPlayer = null;
+
+    async function init() {
+        await Promise.all([loadPlayerImages(), loadBirthdayPlayers()]);
+    }
+
+    async function loadPlayerImages() {
+        try {
+            const res = await fetch(window.location.origin + '/getPlayerImages');
+            if (res.ok) {
+                playerImages = await res.json();
+                const sel = document.getElementById('imageSelect');
+                sel.innerHTML = '<option value="">-- Automatisch erkennen --</option>';
+                playerImages.forEach(img => {
+                    const opt = document.createElement('option');
+                    opt.value = img;
+                    opt.textContent = img;
+                    sel.appendChild(opt);
+                });
+            }
+        } catch (e) {
+            console.warn('Could not load images', e);
+        }
+    }
+
+    async function loadBirthdayPlayers() {
+        try {
+            const res = await fetch(window.location.origin + '/getBirthdayPlayers');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            players = await res.json();
+
+            renderPlayerSelect();
+            renderTodayBanner();
+            renderUpcomingTable();
+
+            // Select first player (today's birthday if present, else first in list)
+            if (players.length > 0) {
+                const todayPlayer = players.find(p => p.isBirthdayToday);
+                const toSelect = todayPlayer || players[0];
+                document.getElementById('playerSelect').value = toSelect.id;
+                onPlayerSelected();
+            }
+        } catch (e) {
+            showStatus('Fehler beim Laden der Spieler: ' + e.message, 'error');
+        }
+    }
+
+    function renderPlayerSelect() {
+        const sel = document.getElementById('playerSelect');
+        sel.innerHTML = '';
+        players.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            const bdayStr = p.birthday ? ` (${p.birthday.substring(5)})` : '';
+            const nickStr = p.nickname ? ` "${p.nickname}"` : '';
+            opt.textContent = (p.isBirthdayToday ? '🎂 ' : '') + `#${p.number} ${p.name}${nickStr}${bdayStr}`;
+            sel.appendChild(opt);
+        });
+    }
+
+    function renderTodayBanner() {
+        const todayPlayers = players.filter(p => p.isBirthdayToday);
+        const banner = document.getElementById('todayBanner');
+        const list = document.getElementById('todayList');
+        list.innerHTML = '';
+
+        if (todayPlayers.length > 0) {
+            banner.classList.add('active');
+            todayPlayers.forEach(p => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'today-item-btn';
+                const nickStr = p.nickname ? ` "${p.nickname}"` : '';
+                btn.textContent = `🎂 ${p.name}${nickStr} (${p.age ? p.age + ' Jahre' : 'Geburtstag'})`;
+                btn.onclick = () => {
+                    document.getElementById('playerSelect').value = p.id;
+                    onPlayerSelected();
+                };
+                list.appendChild(btn);
+            });
+        } else {
+            banner.classList.remove('active');
+        }
+    }
+
+    function renderUpcomingTable() {
+        const tbody = document.getElementById('upcomingTableBody');
+        tbody.innerHTML = '';
+
+        players.slice(0, 15).forEach(p => {
+            const tr = document.createElement('tr');
+            tr.onclick = () => {
+                document.getElementById('playerSelect').value = p.id;
+                onPlayerSelected();
+            };
+
+            const tdName = document.createElement('td');
+            const strongEl = document.createElement('strong');
+            strongEl.textContent = p.name || '';
+            tdName.appendChild(strongEl);
+            if (p.nickname) {
+                const nickSpan = document.createElement('span');
+                nickSpan.style.color = '#666';
+                nickSpan.style.fontWeight = 'normal';
+                nickSpan.textContent = ` ("${p.nickname}")`;
+                tdName.appendChild(nickSpan);
+            }
+
+            const tdBday = document.createElement('td');
+            tdBday.textContent = p.birthday ? formatDateShort(p.birthday) : '-';
+
+            const tdAge = document.createElement('td');
+            tdAge.textContent = p.age ? `${p.age}` : '-';
+
+            const tdIn = document.createElement('td');
+            if (p.isBirthdayToday) {
+                tdIn.innerHTML = '<span class="tag-today">Heute!</span>';
+            } else if (p.daysUntilBirthday < 999) {
+                tdIn.textContent = p.daysUntilBirthday === 1 ? 'morgen' : `in ${p.daysUntilBirthday} Tagen`;
+            } else {
+                tdIn.textContent = '-';
+            }
+
+            tr.appendChild(tdName);
+            tr.appendChild(tdBday);
+            tr.appendChild(tdAge);
+            tr.appendChild(tdIn);
+            tbody.appendChild(tr);
+        });
+    }
+
+    function formatDateShort(dateStr) {
+        try {
+            const parts = dateStr.split('-');
+            if (parts.length === 3) return `${parts[2]}.${parts[1]}.`;
+        } catch (e) {}
+        return dateStr;
+    }
+
+    function onPlayerSelected() {
+        const id = parseInt(document.getElementById('playerSelect').value, 10);
+        currentPlayer = players.find(p => p.id === id);
+        if (!currentPlayer) return;
+
+        document.getElementById('firstNameInput').value = currentPlayer.displayName || currentPlayer.nickname || currentPlayer.firstName || currentPlayer.name || '';
+        document.getElementById('imageSelect').value = currentPlayer.imageFile || '';
+
+        const hintEl = document.getElementById('imageStatusHint');
+        if (currentPlayer.resolvedImageFile) {
+            hintEl.textContent = 'Erkanntes Bild: ' + currentPlayer.resolvedImageFile;
+            hintEl.style.color = '#2e7d32';
+        } else {
+            hintEl.textContent = 'Kein Bild automatisch erkannt (bitte manuell wählen falls vorhanden)';
+            hintEl.style.color = '#d32f2f';
+        }
+
+        updatePreview();
+    }
+
+    function updatePreview() {
+        if (!currentPlayer) return;
+
+        const firstName = encodeURIComponent(document.getElementById('firstNameInput').value.trim());
+        const imageFile = encodeURIComponent(document.getElementById('imageSelect').value.trim());
+
+        const imgEl = document.getElementById('previewImage');
+        const placeholder = document.getElementById('placeholderText');
+
+        placeholder.innerHTML = '<div class="spinner"></div><div>Generiere Bild...</div>';
+        placeholder.style.display = 'block';
+        imgEl.style.display = 'none';
+
+        const url = `${window.location.origin}/getBirthdayPreview?playerId=${currentPlayer.id}&firstName=${firstName}&imageFile=${imageFile}&t=${Date.now()}`;
+
+        const preload = new Image();
+        preload.onload = () => {
+            imgEl.src = url;
+            placeholder.style.display = 'none';
+            imgEl.style.display = 'block';
+        };
+        preload.onerror = () => {
+            placeholder.textContent = 'Fehler beim Laden der Vorschau.';
+        };
+        preload.src = url;
+    }
+
+    async function sendToTelegram() {
+        if (!currentPlayer) return;
+        const btn = document.getElementById('btnTelegram');
+        const oldText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Sende an Telegram...';
+
+        const firstName = encodeURIComponent(document.getElementById('firstNameInput').value.trim());
+        const imageFile = encodeURIComponent(document.getElementById('imageSelect').value.trim());
+
+        try {
+            const res = await fetch(`${window.location.origin}/sendBirthdayTelegram?playerId=${currentPlayer.id}&firstName=${firstName}&imageFile=${imageFile}`, {
+                method: 'POST'
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                showStatus(data.message || 'Bild erfolgreich an Telegram gesendet!', 'success');
+            } else {
+                throw new Error(data.message || 'HTTP ' + res.status);
+            }
+        } catch (e) {
+            showStatus('Fehler beim Senden: ' + e.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldText;
+        }
+    }
+
+    function downloadImage() {
+        if (!currentPlayer) return;
+        const firstName = encodeURIComponent(document.getElementById('firstNameInput').value.trim());
+        const imageFile = encodeURIComponent(document.getElementById('imageSelect').value.trim());
+        const url = `${window.location.origin}/getBirthdayPreview?playerId=${encodeURIComponent(currentPlayer.id)}&firstName=${firstName}&imageFile=${imageFile}`;
+        window.location.assign(url);
+    }
+
+    function showStatus(message, type) {
+        const box = document.getElementById('statusMessage');
+        box.textContent = message;
+        box.className = 'status-box ' + type;
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        setTimeout(() => {
+            if (box.textContent === message) {
+                box.className = 'status-box';
+            }
+        }, 6000);
+    }
+
+    window.addEventListener('load', init);
+</script>
+</body>
+</html>

@@ -1,5 +1,14 @@
 {
   "templates" : {
+    "birthday" : {
+      "backgroundHeight" : 1376,
+      "backgroundWidth" : 768,
+      "width" : 768,
+      "backgroundX" : 0,
+      "backgroundY" : 0,
+      "label" : "Geburtstag",
+      "height" : 1376
+    },
     "men-finish" : {
       "backgroundHeight" : 1920,
       "backgroundWidth" : 1080,
@@ -512,6 +521,23 @@
       "verticalAlignment" : "middle",
       "sampleText" : "44"
     },
+    "birthday-player-name" : {
+      "previewColor" : "#e91e63",
+      "templates" : [ "birthday" ],
+      "label" : "Spieler Name / Spitzname",
+      "type" : "text",
+      "fontStyle" : "bold",
+      "textColor" : "#ffffff",
+      "posX" : 55,
+      "posY" : 682,
+      "sizeX" : 395,
+      "fontFamily" : "Calibri",
+      "fontSize" : 44,
+      "alignment" : "center",
+      "sizeY" : 80,
+      "verticalAlignment" : "middle",
+      "sampleText" : "Max"
+    },
     "location-men" : {
       "previewColor" : "#1976d2",
       "templates" : [ "men-matchday" ],
@@ -616,6 +642,18 @@
       "type" : "image",
       "alignment" : "none",
       "sizeY" : 300
+    },
+    "birthday-player-image" : {
+      "posX" : 378,
+      "posY" : 376,
+      "sizeX" : 375,
+      "previewColor" : "#2196f3",
+      "templates" : [ "birthday" ],
+      "label" : "Spielerbild (Rechtes Fenster)",
+      "type" : "image",
+      "alignment" : "none",
+      "opacity" : 1,
+      "sizeY" : 667
     },
     "lineup-start-2-name" : {
       "previewColor" : "#1976d2",
