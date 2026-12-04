@@ -58,6 +58,9 @@ Thumbs.db
 /data/
 
 # Lokale Docker-Secrets und zusaetzliche Schriftdateien
+.env
+.env.*
+!.env.example
 /config/*
 !/config/.gitkeep
 /tokens/

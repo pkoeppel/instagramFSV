@@ -1,17 +1,1 @@
-[
-  {
-    "homeClub": {
-      "clubName": "TSV Trieb 1887",
-      "changedName": "TSV Trieb 1887 2"
-    },
-    "matchDate": "2026-08-23",
-    "savePath": "2026-08-23_1.Kreisklasse_TSV_Trieb_1887_FSV_Treuen",
-    "awayClub": {
-      "clubName": "FSV Treuen",
-      "changedName": "FSV Treuen 2"
-    },
-    "competition": "1.Kreisklasse",
-    "gameUrl": "https://www.fussball.de/spiel/tsv-trieb-1887-2-fsv-treuen-2/-/spiel/031F06JCO4000000VS5489BTVUS470OH",
-    "team": "2"
-  }
-]
+[{"homeClub":{"clubName":"TSV Trieb 1887","changedName":"TSV Trieb 1887 2"},"matchDate":"2026-08-23","savePath":"2026-08-23_1.Kreisklasse_TSV_Trieb_1887_FSV_Treuen","awayClub":{"clubName":"FSV Treuen","changedName":"FSV Treuen 2"},"competition":"1.Kreisklasse","gameUrl":"https://www.fussball.de/spiel/tsv-trieb-1887-2-fsv-treuen-2/-/spiel/031F06JCO4000000VS5489BTVUS470OH","team":"2"},{"awayClub":{"clubName":"SV Blau-Gelb Mülsen","changedName":null},"matchDate":"2026-11-08","savePath":"2026-11-08_Landesklasse_FSV_Treuen_SV_Blau-Gelb-Muelsen","homeClub":{"clubName":"FSV Treuen","changedName":null},"competition":"Landesklasse","gameUrl":"https://www.fussball.de/spiel/fsv-treuen-sv-blau-gelb-muelsen/-/spiel/031CCP58U4000000VS5489BTVUS470OH","team":"1"}]

@@ -21,6 +21,8 @@ import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
 import java.util.List;
@@ -32,8 +34,8 @@ public final class GoogleDriveService {
 	private static final Logger logger = LoggerFactory.getLogger(GoogleDriveService.class);
 	private static final String APPLICATION_NAME = "Instagram Uploader";
 	private static final GsonFactory JSON_FACTORY = GsonFactory.getDefaultInstance();
-	private static final String CREDENTIALS_FILE_PATH = "src/main/resources/templates/googleCred.json";
-	private static final String TOKENS_DIRECTORY_PATH = "tokens"; // Ordner für gespeicherte Refresh-Tokens
+	private static final String DEFAULT_CREDENTIALS_FILE_PATH = "src/main/resources/templates/googleCred.json";
+	private static final String DEFAULT_TOKENS_DIRECTORY_PATH = "tokens"; // Ordner für gespeicherte Refresh-Tokens
 
 	public static final String FOLDER_FRONTAL_ID = "13LlItQJV3BhqqVOG760cZNG9Zj2tNINu";
 	public static final String FOLDER_SEITLICH_ID = "1qUvNVc4XM5AXbA9iKK0a8hi4qhPr5kRh";
@@ -61,10 +63,46 @@ public final class GoogleDriveService {
 		}
 	}
 
+	private static File getSafeCredentialsFile() {
+		String rawPath = System.getenv("GOOGLE_CREDENTIALS_FILE");
+		if (rawPath == null || rawPath.isBlank()) {
+			rawPath = System.getProperty("google.credentials.file");
+		}
+		if (rawPath != null && !rawPath.isBlank()) {
+			Path normalized = Paths.get(rawPath.trim()).normalize();
+			if (!normalized.toString().contains("..")) {
+				return normalized.toFile();
+			}
+		}
+		File defaultFile = new File(DEFAULT_CREDENTIALS_FILE_PATH);
+		if (defaultFile.exists()) {
+			return defaultFile;
+		}
+		File configFallback = new File("config/googleCred.json");
+		if (configFallback.exists()) {
+			return configFallback;
+		}
+		return defaultFile;
+	}
+
+	private static File getSafeTokensDir() {
+		String rawPath = System.getenv("GOOGLE_TOKENS_DIR");
+		if (rawPath == null || rawPath.isBlank()) {
+			rawPath = System.getProperty("google.tokens.dir");
+		}
+		if (rawPath != null && !rawPath.isBlank()) {
+			Path normalized = Paths.get(rawPath.trim()).normalize();
+			if (!normalized.toString().contains("..")) {
+				return normalized.toFile();
+			}
+		}
+		return new File(DEFAULT_TOKENS_DIRECTORY_PATH);
+	}
+
 	private void initDrive() {
 		try {
 			// 1. Load Client Secrets
-			File credentialsFile = new File(CREDENTIALS_FILE_PATH);
+			File credentialsFile = getSafeCredentialsFile();
 			if (!credentialsFile.exists()) {
 				logger.warn("Credentials-Datei nicht gefunden unter: {}", credentialsFile.getAbsolutePath());
 				return;
@@ -75,10 +113,11 @@ public final class GoogleDriveService {
 			}
 			
 			// 2. Build flow and trigger user authorization if needed
+			File tokensDir = getSafeTokensDir();
 			GoogleAuthorizationCodeFlow flow = new GoogleAuthorizationCodeFlow.Builder(
 							GoogleNetHttpTransport.newTrustedTransport(), JSON_FACTORY, clientSecrets,
 							Collections.singletonList(DriveScopes.DRIVE))
-							.setDataStoreFactory(new FileDataStoreFactory(new File(TOKENS_DIRECTORY_PATH)))
+							.setDataStoreFactory(new FileDataStoreFactory(tokensDir))
 							.setAccessType("offline")
 							.build();
 			
