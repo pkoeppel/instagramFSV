@@ -65,8 +65,8 @@ public class ResultsCreator {
 	 if (homeClub != null && awayClub != null) {
 		if ("Abgesagt".equals(rm.text())) {
 		 logger.debug("Rendering cancelled youth game: team={}, date={}", rm.getValue("team"), rm.getValue("date"));
-		 Helper.pictureOnPicture(background, ImageIO.read(new File(homeClub.getClubLogoDir())), "logo-left-result", blockStart);
-		 Helper.pictureOnPicture(background, ImageIO.read(new File(awayClub.getClubLogoDir())), "logo-right-result", blockStart);
+		 Helper.pictureOnPicture(background, ClubSelector.readLogo(homeClub), "logo-left-result", blockStart);
+		 Helper.pictureOnPicture(background, ClubSelector.readLogo(awayClub), "logo-right-result", blockStart);
 		 Helper.writeOnPicture(background, "Abgesagt!", "center-point-stats", FontClass.clubOwnYouth, Color.BLACK, blockStart);
 		} else {
 		 String matchType = rm.getValue("matchType");
@@ -74,7 +74,7 @@ public class ResultsCreator {
 		 
 		 if (matchTypeLower.contains("kinder")) {
 			logger.debug("Rendering youth festival result: team={}, date={}", rm.getValue("team"), rm.getValue("date"));
-			Helper.pictureOnPicture(background, ImageIO.read(new File(Objects.requireNonNull(ClubSelector.searchOwnYouthClub(teamConfig)).getClubLogoDir())), "logo-left-result", blockStart);
+			Helper.pictureOnPicture(background, ClubSelector.readLogo(Objects.requireNonNull(ClubSelector.searchOwnYouthClub(teamConfig))), "logo-left-result", blockStart);
 			Helper.writeOnPicture(background, "Kinderfest!", "center-point-stats", FontClass.clubOwnYouth, Color.BLACK, blockStart);
 		 } else {
 			String gameResult = loadResult(rm);
@@ -89,8 +89,8 @@ public class ResultsCreator {
 			}
 			Helper.writeOnPicture(background, homeTeamText, "club-name-stats-home", FontClass.simpleYouth, Color.BLACK, blockStart);
 			Helper.writeOnPicture(background, awayTeamText, "club-name-stats-away", FontClass.simpleYouth, Color.BLACK, blockStart);
-			Helper.pictureOnPicture(background, ImageIO.read(new File(homeClub.getClubLogoDir())), "logo-left-result", blockStart);
-			Helper.pictureOnPicture(background, ImageIO.read(new File(awayClub.getClubLogoDir())), "logo-right-result", blockStart);
+			Helper.pictureOnPicture(background, ClubSelector.readLogo(homeClub), "logo-left-result", blockStart);
+			Helper.pictureOnPicture(background, ClubSelector.readLogo(awayClub), "logo-right-result", blockStart);
 			Helper.writeOnPicture(background, gameResult, "center-point-stats", FontClass.resultYouth, Color.BLACK, blockStart);
 		 }
 		}

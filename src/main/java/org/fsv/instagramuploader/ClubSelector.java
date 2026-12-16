@@ -8,6 +8,8 @@ import org.json.simple.parser.ParseException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -114,6 +116,18 @@ public class ClubSelector {
 
  public static ClubModel searchClubDetails(String club) throws IOException, ParseException {
 	return getClubDetails(new ClubModel(club, null, null, null, null, null));
+ }
+
+ public static BufferedImage readLogo(ClubModel club) throws IOException {
+	if (club == null || club.getClubLogoDir() == null) {
+	 throw new IOException("Club logo is not configured");
+	}
+	Path logoDirectory = Paths.get(LOGO_DIRECTORY).toAbsolutePath().normalize();
+	Path logoFile = Paths.get(club.getClubLogoDir()).toAbsolutePath().normalize();
+	if (!logoFile.startsWith(logoDirectory)) {
+	 throw new IOException("Club logo is outside of the logo directory: " + club.getClubLogoDir());
+	}
+	return ImageIO.read(logoFile.toFile());
  }
 
  private static JSONObject loadClubs() throws IOException, ParseException {

@@ -110,8 +110,8 @@ public class MatchdaysCreator {
 		gamePlace += homeClub.getClubPlace();
 	 }
 	 Helper.writeOnPicture(background, m.getCompetition(), "match-type-short", FontClass.simpleYouth, Color.BLACK, startPoint);
-	 Helper.pictureOnPicture(background, ImageIO.read(new File(homeClub.getClubLogoDir())), "logo-left-youth", startPoint);
-	 Helper.pictureOnPicture(background, ImageIO.read(new File(awayClub.getClubLogoDir())), "logo-right-youth", startPoint);
+	 Helper.pictureOnPicture(background, ClubSelector.readLogo(homeClub), "logo-left-youth", startPoint);
+	 Helper.pictureOnPicture(background, ClubSelector.readLogo(awayClub), "logo-right-youth", startPoint);
 	}
 	String bottom = m.fullMatchDate() + " - " + m.getGameTime() + " Uhr" + "\n" + gamePlace;
 	Helper.writeOnPicture(background, bottom, "bottom-center", FontClass.simpleYouth, Color.BLACK, startPoint);
@@ -135,8 +135,8 @@ public class MatchdaysCreator {
 		gamePlace += homeClub.getClubPlace();
 	 }
 	 Helper.writeOnPicture(background, m.getCompetition(), "match-type-short", FontClass.simpleYouth, Color.BLACK, startPoint);
-	 Helper.pictureOnPicture(background, ImageIO.read(new File(homeClub.getClubLogoDir())), "logo-left-youth", startPoint);
-	 Helper.pictureOnPicture(background, ImageIO.read(new File(awayClub.getClubLogoDir())), "logo-right-youth", startPoint);
+	 Helper.pictureOnPicture(background, ClubSelector.readLogo(homeClub), "logo-left-youth", startPoint);
+	 Helper.pictureOnPicture(background, ClubSelector.readLogo(awayClub), "logo-right-youth", startPoint);
 	}
 	Helper.writeOnPicture(background, m.getCompetition() + "!", "matchType", FontClass.mTypeYouth, Color.BLACK, startPoint);
 	String bottom = m.fullMatchDate() + " - " + m.getGameTime() + " Uhr" + "\n" + gamePlace;

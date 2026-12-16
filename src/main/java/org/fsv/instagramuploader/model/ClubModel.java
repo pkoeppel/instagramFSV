@@ -58,14 +58,8 @@ public class ClubModel {
 	if (club.containsKey("clubPlace") && club.get("clubPlace") != null) {
 	 this.clubPlace = club.get("clubPlace").toString();
 	}
-	if (club.containsKey("clubLogoDir") && club.get("clubLogoDir") != null) {
-	 this.clubLogoDir = club.get("clubLogoDir").toString();
-	}
 	if (club.containsKey("changedName") && club.get("changedName") != null) {
 	 this.changedName = club.get("changedName").toString();
-	}
-	if (club.containsKey("saveName") && club.get("saveName") != null) {
-	 this.saveName = club.get("saveName").toString();
 	}
  }
   
