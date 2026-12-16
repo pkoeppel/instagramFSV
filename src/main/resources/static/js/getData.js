@@ -204,7 +204,7 @@ function postYouthResults() {
             console.log(data);
             for (let [key, value] of Object.entries(data)) {
                 for (let i = 1; i <= value; i++) {
-                    window.open(window.location.origin + '/download/youth/' + key + '/Result' + i + '.jpeg');
+                    window.open(window.location.origin + '/download/youth/' + key + '/Result' + i + '.png');
                 }
             }
             let repDiv = document.getElementById('showReport');

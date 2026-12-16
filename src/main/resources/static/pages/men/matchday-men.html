@@ -141,7 +141,7 @@
 
     function updateMatchdayCreationPreview(image) {
         const formData = new FormData();
-        formData.append('image', image, 'matchday.jpg');
+        formData.append('image', image, 'matchday.png');
         fetch(window.location.origin + '/preview/men/matchday', {method: 'POST', body: formData})
             .then(response => {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -184,7 +184,7 @@
         canvas.toBlob(function (blob) {
             pendingMatchdayImage = blob;
             updateMatchdayCreationPreview(blob);
-        }, 'image/jpeg', 0.95);
+        }, 'image/png');
     }
 
     function confirmMatchdayPreview() {
@@ -197,7 +197,7 @@
         formData.append('match', JSON.stringify(currentMatchdayGame));
         const venueField = document.getElementById('matchdayVenueField');
         formData.append('venue', venueField.style.display !== 'none' ? document.getElementById('matchdayVenue').value || '' : '');
-        formData.append('image', pendingMatchdayImage, 'matchday.jpg');
+        formData.append('image', pendingMatchdayImage, 'matchday.png');
         fetch(window.location.origin + '/postMatchMen', {
                 method: 'POST',
                 mode: 'cors',
@@ -212,7 +212,7 @@
                     throw new Error('HTTP ' + response.status);
                 })
                 .then(data => {
-                    window.open(window.location.origin + '/download/' + data + '/Matchday.jpeg');
+                    window.open(window.location.origin + '/download/' + data + '/Matchday.png');
                     closeMatchdayPreview();
                 })
                 .catch((error) => {

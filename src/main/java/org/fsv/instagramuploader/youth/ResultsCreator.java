@@ -24,7 +24,7 @@ public class ResultsCreator {
  
  public Map<String, Integer> createResults(ArrayList<ResultModel> rmArr) throws IOException, ParseException {
 	logger.info("Creating youth result images for {} games", rmArr.size());
-	BufferedImage background = ImageIO.read(new File("src/main/resources/pictures/template/youth/resultTemp.jpg"));
+	BufferedImage background = ImageIO.read(new File("src/main/resources/pictures/template/youth/resultTemp.png"));
 	List<LocalDate> matchDates = new ArrayList<>();
 	int blockStart = 500;
 	int pageCount = 1;
@@ -33,7 +33,7 @@ public class ResultsCreator {
 		blockStart = 500;
 		String savePathPart = Helper.createMatchdaysHead(background, matchDates);
 		Helper.savePicture(background, "src/main/resources/save/youth/" + savePathPart, "Result" + pageCount);
-		background = ImageIO.read(new File("src/main/resources/pictures/template/youth/resultTemp.jpg"));
+		background = ImageIO.read(new File("src/main/resources/pictures/template/youth/resultTemp.png"));
 		pageCount++;
 	 }
 	 

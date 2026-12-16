@@ -242,12 +242,12 @@ public class Controller {
 	}
  }
 
- @PostMapping(value = "/preview/men/matchday", produces = MediaType.IMAGE_JPEG_VALUE)
+ @PostMapping(value = "/preview/men/matchday", produces = MediaType.IMAGE_PNG_VALUE)
  public ResponseEntity<byte[]> previewMenMatchday(@RequestParam("image") MultipartFile image) {
 	return createUploadedPreviewResponse("matchday", image, mc::createPreview);
  }
 
- @PostMapping(value = "/preview/men/result", produces = MediaType.IMAGE_JPEG_VALUE)
+ @PostMapping(value = "/preview/men/result", produces = MediaType.IMAGE_PNG_VALUE)
  public ResponseEntity<byte[]> previewMenResult(@RequestParam("image") MultipartFile image) {
 	return createUploadedPreviewResponse("result", image, rc::createPreview);
  }
@@ -270,10 +270,10 @@ public class Controller {
 
  private ResponseEntity<byte[]> createPreviewResponse(String previewType, PreviewImageSupplier supplier) {
 	try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-	 ImageIO.write(supplier.get(), "jpeg", output);
+	 ImageIO.write(Helper.scaleToPreview(supplier.get()), "png", output);
 	 return ResponseEntity.ok()
 			 .cacheControl(CacheControl.noStore())
-			 .contentType(MediaType.IMAGE_JPEG)
+			 .contentType(MediaType.IMAGE_PNG)
 			 .body(output.toByteArray());
 	} catch (IOException e) {
 	 logger.error("Could not create men {} preview", previewType, e);
@@ -304,7 +304,7 @@ public class Controller {
 	return resolved;
  }
 
- @GetMapping(value = "/download/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_JPEG_VALUE)
+ @GetMapping(value = "/download/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_PNG_VALUE)
  public @ResponseBody byte[] downloadMenFile(@PathVariable String pathName, @PathVariable String fileName) throws IOException {
 	Path baseDir = Paths.get("src/main/resources/save").toAbsolutePath().normalize();
 	Path filePath = resolveDownloadFile(baseDir, pathName, fileName);
@@ -312,7 +312,7 @@ public class Controller {
 	return Files.readAllBytes(filePath);
  }
 
- @GetMapping(value = "/download/youth/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_JPEG_VALUE)
+ @GetMapping(value = "/download/youth/{pathName}/{fileName:.+}", produces = MediaType.IMAGE_PNG_VALUE)
  public @ResponseBody byte[] downloadYouthFile(@PathVariable String pathName, @PathVariable String fileName) throws IOException {
 	Path baseDir = Paths.get("src/main/resources/save/youth").toAbsolutePath().normalize();
 	Path filePath = resolveDownloadFile(baseDir, pathName, fileName);
@@ -482,6 +482,18 @@ public class Controller {
 	} catch (IOException e) {
 	 logger.error("Could not update teamInfo.json", e);
 	 return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
+	}
+ }
+
+ public String getDefaultMenTrainer() {
+	try {
+	 JSONObject teams = (JSONObject) readJsonFile("teamInfo.json");
+	 JSONObject firstTeam = (JSONObject) teams.get("1");
+	 Object trainer = firstTeam != null ? firstTeam.get("head-coach") : null;
+	 return trainer != null ? trainer.toString() : "";
+	} catch (IOException | ParseException e) {
+	 logger.error("Could not load head coach from teamInfo.json", e);
+	 return "";
 	}
  }
 
@@ -1229,9 +1241,9 @@ public class Controller {
 		Map.entry("men-halftime", Paths.get("src/main/resources/pictures/template/men/halftimeTemp.png").toAbsolutePath().normalize()),
 		Map.entry("men-finish", Paths.get("src/main/resources/pictures/template/men/finishTemp.png").toAbsolutePath().normalize()),
 		Map.entry("men-lineup", Paths.get("src/main/resources/pictures/template/men/teamTemp.png").toAbsolutePath().normalize()),
-		Map.entry("youth", Paths.get("src/main/resources/pictures/template/youth/matchdayTemp.jpg").toAbsolutePath().normalize()),
-		Map.entry("youth-matchday", Paths.get("src/main/resources/pictures/template/youth/matchdayTemp.jpg").toAbsolutePath().normalize()),
-		Map.entry("youth-result", Paths.get("src/main/resources/pictures/template/youth/resultTemp.jpg").toAbsolutePath().normalize()),
+		Map.entry("youth", Paths.get("src/main/resources/pictures/template/youth/matchdayTemp.png").toAbsolutePath().normalize()),
+		Map.entry("youth-matchday", Paths.get("src/main/resources/pictures/template/youth/matchdayTemp.png").toAbsolutePath().normalize()),
+		Map.entry("youth-result", Paths.get("src/main/resources/pictures/template/youth/resultTemp.png").toAbsolutePath().normalize()),
 		Map.entry("birthday", Paths.get("src/main/resources/pictures/template/men/birthday/birthday_all.png").toAbsolutePath().normalize()),
 		Map.entry("men-birthday", Paths.get("src/main/resources/pictures/template/men/birthday/birthday_all.png").toAbsolutePath().normalize())
 	);
@@ -1308,7 +1320,7 @@ public class Controller {
 	}
  }
 
- @GetMapping(value = "/getBirthdayPreview", produces = MediaType.IMAGE_JPEG_VALUE)
+ @GetMapping(value = "/getBirthdayPreview", produces = MediaType.IMAGE_PNG_VALUE)
  public ResponseEntity<byte[]> getBirthdayPreview(@RequestParam("playerId") int playerId,
 												  @RequestParam(value = "firstName", required = false) String firstNameOverride,
 												  @RequestParam(value = "imageFile", required = false) String imageFileOverride) {
@@ -1326,7 +1338,7 @@ public class Controller {
 	 }
 	 BufferedImage image = getBirthdayCreator().createBirthdayImage(player);
 	 ByteArrayOutputStream baos = new ByteArrayOutputStream();
-	 ImageIO.write(image, "jpeg", baos);
+	 ImageIO.write(Helper.scaleToPreview(image), "png", baos);
 	 return new ResponseEntity<>(baos.toByteArray(), HttpStatus.OK);
 	} catch (IOException | ParseException | RuntimeException e) {
 	 logger.error("Could not generate birthday preview for player {}", playerId, e);

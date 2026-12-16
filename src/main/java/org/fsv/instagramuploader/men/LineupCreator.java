@@ -187,7 +187,16 @@ public class LineupCreator {
 				.filter(p -> "trainer".equalsIgnoreCase(p.getRole()))
 				.map(PlayerModel::getName)
 				.findFirst()
-				.orElse("Toni Seidel");
+				.orElseGet(LineupCreator::readDefaultMenTrainer);
+	}
+
+	private static String readDefaultMenTrainer() {
+		try {
+			return OBJECT_MAPPER.readTree(new File("src/main/resources/templates/teamInfo.json")).path("1").path("head-coach").asText("");
+		} catch (IOException e) {
+			logger.warn("Could not read head coach from teamInfo.json", e);
+			return "";
+		}
 	}
 
 	private void drawBank(BufferedImage background, List<PlayerModel> bench) {
