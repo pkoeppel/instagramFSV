@@ -22,47 +22,20 @@ async function getAllYouthMatches() {
             check.addEventListener('change', () => {
                 controls.replaceChildren();
                 if (!check.checked) return;
-                const matchType = game.matchType.toLowerCase();
-                const isFestival = matchType.includes('kinder');
-                const isLeague = matchType.includes('liga') || matchType.includes('klasse');
-                let resultInput = null;
-                let homeStatsInput = null;
-                let awayStatsInput = null;
-                if (!isFestival) {
-                    resultInput = document.createElement('input');
-                    resultInput.type = 'text';
-                    resultInput.placeholder = 'Ergebnis';
-                    controls.append(resultInput);
-                    if (isLeague) {
-                        homeStatsInput = document.createElement('textarea');
-                        homeStatsInput.rows = 2;
-                        homeStatsInput.value = 'Platz  ( / :) \nTrend: --';
-                        awayStatsInput = document.createElement('textarea');
-                        awayStatsInput.rows = 2;
-                        awayStatsInput.value = 'Platz  ( / :) \nTrend: --';
-                        controls.append(homeStatsInput, awayStatsInput);
-                    }
-                }
+                const isFestival = game.matchType.toLowerCase().includes('kinder');
                 const saveButton = document.createElement('input');
                 saveButton.type = 'button';
                 saveButton.value = 'Speichern';
                 saveButton.addEventListener('click', () => {
-                    const value = {
-                        id: game,
-                        result: resultInput?.value || null,
-                        homeStats: homeStatsInput?.value || null,
-                        awayStats: awayStatsInput?.value || null,
-                        text: ''
-                    };
                     if (!isFestival) ensureTeamReport(game.team);
-                    upsertSavedResult(value);
+                    upsertSavedResult({id: game, text: ''});
                     showSaveTemp(game);
                 });
                 const cancelButton = document.createElement('input');
                 cancelButton.type = 'button';
                 cancelButton.value = 'Absagen';
                 cancelButton.addEventListener('click', () => {
-                    upsertSavedResult({id: game, result: null, homeStats: null, awayStats: null, text: 'Abgesagt'});
+                    upsertSavedResult({id: game, text: 'Abgesagt'});
                     showSaveTemp(game);
                 });
                 const deleteButton = document.createElement('input');

@@ -9,11 +9,12 @@ async function saveYouthMatchTemp(game) {
 
     let homeTeam = game.homeTeam.clubName;
     let awayTeam = game.awayTeam.clubName;
-    const allTeams = await getAllTeams();
+    const team = document.getElementById('teamsSelect').value;
+    const allTeams = await getKnownTeams(team);
     if (!allTeams.includes(homeTeam) || !allTeams.includes(awayTeam)) {
         alert("Spiel kann nicht zugeordnet werden. Bitte wähle ein passendes Hauptteam aus!");
     } else {
-        game.team = document.getElementById('teamsSelect').value;
+        game.team = team;
         matchData.push(game);
         let bufferedTeams = document.getElementById('bufferedTeams');
         let newItem = document.createElement('li');
@@ -57,6 +58,12 @@ async function getAllTeamInformation() {
             card.append(title);
             card.append(createTeamSettingField("Fussball.de-ID", "inputId" + key, value["club-id"]));
             card.append(createTeamSettingField("Standard-Spielort", "inputPlace" + key, value["default-place"]));
+            if (category === "youth") {
+                card.append(createTeamSettingField("Vereinsname (Fussball.de)", "inputClubName" + key, value["club-name"]));
+                const logoField = createTeamSettingField("Vereinslogo (Verein aus der Liste)", "inputLogo" + key, value["club-logo"]);
+                logoField.querySelector("input").setAttribute("list", "clubs");
+                card.append(logoField);
+            }
             if (category === "men") {
                 card.append(createTeamSettingField("Cheftrainer", "inputTrainer" + key, value["head-coach"]));
             }
@@ -99,10 +106,21 @@ function createTeamSettingField(labelText, inputId, value, type = "text") {
     return field;
 }
 
+function setOptionalTeamValue(team, key, rawValue) {
+    const text = (rawValue ?? "").trim();
+    if (text) {
+        team[key] = text;
+    } else {
+        delete team[key];
+    }
+}
+
 function collectTeamSettings() {
     Object.entries(settingsTeamData).forEach(([key, value]) => {
         value["club-id"] = document.getElementById("inputId" + key).value.trim();
         value["default-place"] = document.getElementById("inputPlace" + key).value.trim();
+        setOptionalTeamValue(value, "club-name", document.getElementById("inputClubName" + key)?.value);
+        setOptionalTeamValue(value, "club-logo", document.getElementById("inputLogo" + key)?.value);
         const trainerInput = document.getElementById("inputTrainer" + key);
         if (trainerInput) {
             const trainer = trainerInput.value.trim();
@@ -139,6 +157,10 @@ async function addTeamInformation() {
     }
     collectTeamSettings();
     const newTeam = {"club-id": clubId, "default-place": place, "category": typeInput.value};
+    if (typeInput.value === "youth") {
+        setOptionalTeamValue(newTeam, "club-name", document.getElementById("newTeamClubName").value);
+        setOptionalTeamValue(newTeam, "club-logo", document.getElementById("newTeamLogo").value);
+    }
     settingsTeamData[key] = newTeam;
     if (await updateTeamValues(settingsTeamData, `Mannschaft „${key}“ wurde angelegt.`)) {
         document.getElementById("newTeamForm").reset();
@@ -328,7 +350,7 @@ async function showMatches(type, team) {
     const gamesContainer = document.getElementById("games");
     clearElement(gamesContainer);
     const allMatches = await getMatches();
-    const allTeams = await getAllTeams();
+    const allTeams = await getKnownTeams(team);
 
     const fragment = document.createDocumentFragment();
     for (const game of allMatches[team] || []) {
@@ -356,6 +378,12 @@ function getMatches() {
         });
     }
     return matchesPromise;
+}
+
+async function getKnownTeams(team) {
+    const [allTeams, teamData] = await Promise.all([getAllTeams(), getTeamData()]);
+    const ownClub = team ? teamData[team]?.["club-name"] : null;
+    return ownClub && !allTeams.includes(ownClub) ? [...allTeams, ownClub] : allTeams;
 }
 
 function getAllTeams() {

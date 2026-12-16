@@ -4,7 +4,7 @@ import org.json.simple.JSONObject;
 
 import java.util.HashMap;
 
-public record ResultModel(JSONObject id, String result, String homeStats, String awayStats, String text) {
+public record ResultModel(JSONObject id, String text) {
  
  public ResultModel {
 	id = id != null ? new JSONObject(id) : new JSONObject();

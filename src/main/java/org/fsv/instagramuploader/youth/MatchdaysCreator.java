@@ -82,6 +82,7 @@ public class MatchdaysCreator {
 	gameDetails.put("team", match.getTeam());
 	gameDetails.put("homeTeam", match.getHomeTeam());
 	gameDetails.put("awayTeam", match.getAwayTeam());
+	gameDetails.put("gameUrl", match.getGameUrl());
 	if (!games.contains(gameDetails)) {
 	 games.add(gameDetails);
 	}
@@ -90,24 +91,22 @@ public class MatchdaysCreator {
  private void filledBlock(BufferedImage background, GameModel m, int startPoint, List<Map<String, Object>> games, Map<String, Map<String, String>> teamInfo) throws IOException, ParseException {
 	logger.debug("Rendering youth match block: team={}, date={}, competition={}", m.getTeam(), m.getSaveGameDate(), m.getCompetition());
 	String gamePlace = "Sportplatz ";
-	String homeTeam = m.getHomeTeam().getClubName();
-	String awayTeam = m.getAwayTeam().getClubName();
 	
-	ClubModel homeClub = ClubSelector.searchClubDetails(homeTeam.replaceAll("\\s*\\([^)]*\\)", "").trim());
-	ClubModel awayClub = ClubSelector.searchClubDetails(awayTeam.replaceAll("\\s*\\([^)]*\\)", "").trim());
+	ClubModel homeClub = ClubSelector.searchYouthClub(m.getHomeTeam(), teamConfig(teamInfo, m.getTeam()));
+	ClubModel awayClub = ClubSelector.searchYouthClub(m.getAwayTeam(), teamConfig(teamInfo, m.getTeam()));
 	if (homeClub != null && awayClub != null) {
-	 homeClub.setChangedName(m.getHomeTeam().getChangedName());
-	 awayClub.setChangedName(m.getAwayTeam().getChangedName());
+	 homeClub.setChangedName(ClubSelector.isOwnYouthClub(m.getHomeTeam(), teamConfig(teamInfo, m.getTeam())) ? null : m.getHomeTeam().getChangedName());
+	 awayClub.setChangedName(ClubSelector.isOwnYouthClub(m.getAwayTeam(), teamConfig(teamInfo, m.getTeam())) ? null : m.getAwayTeam().getChangedName());
 	 
-	 homeTeam = (homeClub.getChangedName() != null) ? homeClub.getChangedName() : homeClub.getClubName();
-	 awayTeam = (awayClub.getChangedName() != null) ? awayClub.getChangedName() : awayClub.getClubName();
-	 if (homeClub.getClubName().equals("SpG Treuener Land")) {
-		Helper.writeOnPicture(background, Helper.wrapString(homeTeam, 23), "club-name-home", FontClass.clubOwnYouth, Color.BLACK, startPoint);
+	 String homeTeam = (homeClub.getChangedName() != null) ? homeClub.getChangedName() : homeClub.getClubName();
+	 String awayTeam = (awayClub.getChangedName() != null) ? awayClub.getChangedName() : awayClub.getClubName();
+	 if (ClubSelector.isOwnYouthClub(m.getHomeTeam(), teamConfig(teamInfo, m.getTeam()))) {
+		Helper.writeOnPicture(background, Helper.wrapString(homeTeam, 23), "club-name-home", FontClass.clubOwnYouth, Color.BLACK, startPoint, "bold");
 		Helper.writeOnPicture(background, Helper.wrapString(awayTeam, 23), "club-name-away", FontClass.simpleYouth, Color.BLACK, startPoint);
 		gamePlace += getDefaultPlace(teamInfo, m.getTeam());
 	 } else {
 		Helper.writeOnPicture(background, Helper.wrapString(homeTeam, 23), "club-name-home", FontClass.simpleYouth, Color.BLACK, startPoint);
-		Helper.writeOnPicture(background, Helper.wrapString(awayTeam, 23), "club-name-away", FontClass.clubOwnYouth, Color.BLACK, startPoint);
+		Helper.writeOnPicture(background, Helper.wrapString(awayTeam, 23), "club-name-away", FontClass.clubOwnYouth, Color.BLACK, startPoint, "bold");
 		gamePlace += homeClub.getClubPlace();
 	 }
 	 Helper.writeOnPicture(background, m.getCompetition(), "match-type-short", FontClass.simpleYouth, Color.BLACK, startPoint);
@@ -123,16 +122,14 @@ public class MatchdaysCreator {
  private void emptyBlock(BufferedImage background, GameModel m, int startPoint, List<Map<String, Object>> games, Map<String, Map<String, String>> teamInfo) throws IOException, ParseException {
 	logger.debug("Rendering youth festival block: team={}, date={}", m.getTeam(), m.getSaveGameDate());
 	String gamePlace = "Sportplatz ";
-	String homeTeam = m.getHomeTeam().getClubName();
-	String awayTeam = m.getAwayTeam().getClubName();
 	
-	ClubModel homeClub = ClubSelector.searchClubDetails(homeTeam.replaceAll("\\s*\\([^)]*\\)", "").trim());
-	ClubModel awayClub = ClubSelector.searchClubDetails(awayTeam.replaceAll("\\s*\\([^)]*\\)", "").trim());
+	ClubModel homeClub = ClubSelector.searchYouthClub(m.getHomeTeam(), teamConfig(teamInfo, m.getTeam()));
+	ClubModel awayClub = ClubSelector.searchYouthClub(m.getAwayTeam(), teamConfig(teamInfo, m.getTeam()));
 	if (homeClub != null && awayClub != null) {
-	 homeClub.setChangedName(m.getHomeTeam().getChangedName());
-	 awayClub.setChangedName(m.getAwayTeam().getChangedName());
+	 homeClub.setChangedName(ClubSelector.isOwnYouthClub(m.getHomeTeam(), teamConfig(teamInfo, m.getTeam())) ? null : m.getHomeTeam().getChangedName());
+	 awayClub.setChangedName(ClubSelector.isOwnYouthClub(m.getAwayTeam(), teamConfig(teamInfo, m.getTeam())) ? null : m.getAwayTeam().getChangedName());
 	 
-	 if (homeClub.getClubName().equals("SpG Treuener Land")) {
+	 if (ClubSelector.isOwnYouthClub(m.getHomeTeam(), teamConfig(teamInfo, m.getTeam()))) {
 		gamePlace += getDefaultPlace(teamInfo, m.getTeam());
 	 } else {
 		gamePlace += homeClub.getClubPlace();
@@ -147,6 +144,10 @@ public class MatchdaysCreator {
 	addGame(games, m);
  }
  
+ private Map<String, String> teamConfig(Map<String, Map<String, String>> teamInfo, String team) {
+	return teamInfo.getOrDefault(team, Map.of());
+ }
+
  private String getDefaultPlace(Map<String, Map<String, String>> teamInfo, String team) {
 	Map<String, String> data = teamInfo.get(team);
 	return data != null ? data.getOrDefault("default-place", "") : "";

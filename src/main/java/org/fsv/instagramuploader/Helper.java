@@ -206,8 +206,12 @@ public class Helper {
  }
 
  public static void writeOnPicture(BufferedImage background, String text, String pos, Font font, Color color, int yStart) {
+	writeOnPicture(background, text, pos, font, color, yStart, null);
+ }
+
+ public static void writeOnPicture(BufferedImage background, String text, String pos, Font font, Color color, int yStart, String fontStyleOverride) {
 	if (coordinates != null && coordinates.containsKey(pos) && "text".equals(coordinates.get(pos).get("type"))) {
-	 drawConfiguredText(background, text, coordinates.get(pos), font, color, yStart);
+	 drawConfiguredText(background, text, coordinates.get(pos), font, color, yStart, fontStyleOverride);
 	 return;
 	}
 	Graphics g = background.getGraphics();
@@ -320,13 +324,13 @@ public class Helper {
 	g.dispose();
  }
 
- private static void drawConfiguredText(BufferedImage background, String text, Map<String, Object> block, Font fallbackFont, Color fallbackColor, int offset) {
+ private static void drawConfiguredText(BufferedImage background, String text, Map<String, Object> block, Font fallbackFont, Color fallbackColor, int offset, String fontStyleOverride) {
 	if (text == null) {
 	 text = "";
 	}
 	Graphics2D graphics = background.createGraphics();
 	String fontFamily = String.valueOf(block.getOrDefault("fontFamily", fallbackFont.getFamily()));
-	String fontStyle = String.valueOf(block.getOrDefault("fontStyle", "plain"));
+	String fontStyle = fontStyleOverride != null ? fontStyleOverride : String.valueOf(block.getOrDefault("fontStyle", "plain"));
 	int style = switch (fontStyle) {
 	 case "bold" -> Font.BOLD;
 	 case "italic" -> Font.ITALIC;

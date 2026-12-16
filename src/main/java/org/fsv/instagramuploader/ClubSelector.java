@@ -15,11 +15,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Locale;
+import java.util.Map;
 
 public class ClubSelector {
  private static final Logger logger = LoggerFactory.getLogger(ClubSelector.class);
  private static final Path CLUBS_FILE = Paths.get("src/main/resources/templates/clubs.json");
  private static final String LOGO_DIRECTORY = "src/main/resources/pictures/teamlogos/";
+ private static final String LEGACY_OWN_YOUTH_CLUB = "SpG Treuener Land";
  private static volatile JSONObject clubs;
  private static volatile long clubsLastModified = -1;
 
@@ -77,6 +79,37 @@ public class ClubSelector {
 
  private static String normalize(String value) {
 	return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+ }
+
+ public static boolean isOwnYouthClub(ClubModel gameClub, Map<String, String> teamConfig) {
+	String ownName = ownYouthName(teamConfig);
+	return isSameClub(gameClub.getClubName(), ownName) || isSameClub(gameClub.getChangedName(), ownName);
+ }
+
+ public static ClubModel searchYouthClub(ClubModel gameClub, Map<String, String> teamConfig) throws IOException, ParseException {
+	if (isOwnYouthClub(gameClub, teamConfig)) {
+	 return searchOwnYouthClub(teamConfig);
+	}
+	return gameClub.getClubName() != null ? searchClubDetails(gameClub.getClubName().replaceAll("\\s*\\([^)]*\\)", "").trim()) : null;
+ }
+
+ public static ClubModel searchOwnYouthClub(Map<String, String> teamConfig) throws IOException, ParseException {
+	String ownName = ownYouthName(teamConfig);
+	String logoClub = teamConfig.get("club-logo");
+	ClubModel logo = searchClubDetails(logoClub != null && !logoClub.isBlank() ? logoClub : ownName);
+	if (logo == null) {
+	 return null;
+	}
+	return new ClubModel(ownName, null, logo.getClubPlace(), logo.getClubLogoDir(), logo.getSaveName(), null);
+ }
+
+ private static String ownYouthName(Map<String, String> teamConfig) {
+	String name = teamConfig.get("club-name");
+	return name != null && !name.isBlank() ? name.trim() : LEGACY_OWN_YOUTH_CLUB;
+ }
+
+ private static boolean isSameClub(String first, String second) {
+	return first != null && second != null && !normalize(first).isEmpty() && normalize(first).equals(normalize(second));
  }
 
  public static ClubModel searchClubDetails(String club) throws IOException, ParseException {

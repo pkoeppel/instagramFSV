@@ -1123,11 +1123,7 @@ public class Controller {
 	 for (Map<String, Object> m : resultList) {
 		Object idValue = m.get("id");
 		JSONObject id = idValue instanceof Map ? new JSONObject((Map<?, ?>) idValue) : new JSONObject();
-		rmArr.add(new ResultModel(id,
-				stringValue(m.get("result")),
-				stringValue(m.get("homeStats")),
-				stringValue(m.get("awayStats")),
-				stringValue(m.get("text"))));
+		rmArr.add(new ResultModel(id, stringValue(m.get("text"))));
 	 }
 	 logger.info("Creating youth result package for {} games", rmArr.size());
 	 Map<String, Integer> result = rsc.createResults(rmArr);
