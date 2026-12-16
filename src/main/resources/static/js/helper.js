@@ -78,7 +78,7 @@ async function getAllTeamInformation() {
     saveButton.textContent = "Mannschaftsdaten speichern";
     saveButton.addEventListener("click", () => {
         collectTeamSettings();
-        updateTeamValues(settingsTeamData);
+        updateTeamValues(settingsTeamData, "Mannschaftsdaten wurden gespeichert.");
     });
     saveRow.append(saveButton);
     container.append(saveRow);
@@ -126,21 +126,21 @@ async function addTeamInformation() {
     const clubId = idInput.value.trim();
     const place = placeInput.value.trim();
     if (!/^[A-Z0-9_-]{1,10}$/.test(key)) {
-        alert("Das Kürzel darf nur Buchstaben, Zahlen, - und _ enthalten.");
+        showStatusMessage("Das Kürzel darf nur Buchstaben, Zahlen, - und _ enthalten.", "error");
         return;
     }
     if (settingsTeamData[key] != null) {
-        alert("Eine Mannschaft mit diesem Kürzel existiert bereits.");
+        showStatusMessage("Eine Mannschaft mit diesem Kürzel existiert bereits.", "error");
         return;
     }
     if (clubId === "" || place === "") {
-        alert("Fussball.de-ID und Standard-Spielort sind erforderlich.");
+        showStatusMessage("Fussball.de-ID und Standard-Spielort sind erforderlich.", "error");
         return;
     }
     collectTeamSettings();
     const newTeam = {"club-id": clubId, "default-place": place, "category": typeInput.value};
     settingsTeamData[key] = newTeam;
-    if (await updateTeamValues(settingsTeamData)) {
+    if (await updateTeamValues(settingsTeamData, `Mannschaft „${key}“ wurde angelegt.`)) {
         document.getElementById("newTeamForm").reset();
         await getAllTeamInformation();
     } else {
@@ -150,14 +150,14 @@ async function addTeamInformation() {
 
 async function deleteTeamInformation(key) {
     if (Object.keys(settingsTeamData).length <= 1) {
-        alert("Die letzte Mannschaft kann nicht gelöscht werden.");
+        showStatusMessage("Die letzte Mannschaft kann nicht gelöscht werden.", "error");
         return;
     }
     if (!confirm(`Mannschaft „${key}“ wirklich löschen?`)) return;
     collectTeamSettings();
     const deletedTeam = settingsTeamData[key];
     delete settingsTeamData[key];
-    if (await updateTeamValues(settingsTeamData)) {
+    if (await updateTeamValues(settingsTeamData, `Mannschaft „${key}“ wurde gelöscht.`)) {
         await getAllTeamInformation();
     } else {
         settingsTeamData[key] = deletedTeam;
@@ -394,6 +394,23 @@ function invalidateClubCache() {
     allTeamsPromise = null;
 }
 
+function showStatusMessage(message, type) {
+    const box = document.getElementById("statusMessage");
+    box.textContent = message;
+    box.className = "status-banner " + type;
+    box.scrollIntoView({behavior: "smooth", block: "nearest"});
+    if (type === "pending") return;
+    setTimeout(() => {
+        if (box.textContent === message) {
+            box.className = "status-banner";
+        }
+    }, 5000);
+}
+
+function setPageBusy(busy) {
+    document.querySelectorAll("main button").forEach(button => button.disabled = busy);
+}
+
 async function updateAllMatches() {
     const button = document.getElementById("updateMatchesButton");
     const status = document.getElementById("updateMatchesStatus");
@@ -416,7 +433,9 @@ async function updateAllMatches() {
     }
 }
 
-async function updateTeamValues(teamInfo) {
+async function updateTeamValues(teamInfo, successMessage) {
+    setPageBusy(true);
+    showStatusMessage("Mannschaftsdaten werden gespeichert ...", "pending");
     try {
         const response = await fetch(window.location.origin + '/updateTeamInfo', {
             method: 'POST',
@@ -425,12 +444,14 @@ async function updateTeamValues(teamInfo) {
         });
         if (!response.ok) throw new Error(await response.text());
         teamDataPromise = Promise.resolve(teamInfo);
-        alert("Erfolgreich gespeichert!");
+        showStatusMessage(successMessage, "success");
         return true;
     } catch (error) {
-        alert("Es ist ein Fehler beim Ändern aufgetreten: " + error);
+        showStatusMessage("Fehler beim Speichern: " + error.message, "error");
         console.error('Error: ', error);
         return false;
+    } finally {
+        setPageBusy(false);
     }
 }
 

@@ -330,29 +330,6 @@
             filter: brightness(1.08);
         }
 
-        .status-banner {
-            display: none;
-            padding: 12px 16px;
-            border-radius: 6px;
-            margin-bottom: 16px;
-            font-size: 14px;
-            font-weight: bold;
-        }
-
-        .status-banner.success {
-            display: block;
-            background: #e8f5e9;
-            color: #2e7d32;
-            border: 1px solid #c8e6c9;
-        }
-
-        .status-banner.error {
-            display: block;
-            background: #ffebee;
-            color: #c62828;
-            border: 1px solid #ffcdd2;
-        }
-
         @media (max-width: 850px) {
             .manager-layout {
                 grid-template-columns: 1fr;
@@ -750,6 +727,8 @@
             formData.append('seitlichFile', seitlichFileInput.files[0]);
         }
 
+        setBusy(true);
+        showStatus(`Spieler "${nameVal}" wird gespeichert ...`, 'pending');
         try {
             const response = await fetch(window.location.origin + '/savePlayer', {
                 method: 'POST',
@@ -767,6 +746,8 @@
             await loadPlayers(idVal ? parseInt(idVal, 10) : null);
         } catch (e) {
             showStatus('Fehler beim Speichern: ' + e.message, 'error');
+        } finally {
+            setBusy(false);
         }
     }
 
@@ -782,6 +763,8 @@
             return;
         }
 
+        setBusy(true);
+        showStatus(`Spieler "${name}" wird gelöscht ...`, 'pending');
         try {
             const response = await fetch(window.location.origin + `/deletePlayer/${id}`, {
                 method: 'DELETE'
@@ -799,6 +782,8 @@
             await loadPlayers();
         } catch (e) {
             showStatus('Fehler beim Löschen: ' + e.message, 'error');
+        } finally {
+            setBusy(false);
         }
     }
 
@@ -807,11 +792,16 @@
         box.textContent = message;
         box.className = 'status-banner ' + type;
         box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (type === 'pending') return;
         setTimeout(() => {
             if (box.textContent === message) {
                 box.className = 'status-banner';
             }
         }, 5000);
+    }
+
+    function setBusy(busy) {
+        document.querySelectorAll('main button').forEach(btn => btn.disabled = busy);
     }
 
     window.addEventListener('load', async () => {
