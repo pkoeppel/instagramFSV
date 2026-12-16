@@ -130,7 +130,7 @@
             </div>
             <div class="mobile-field">
                 <label for="trainerInput">Trainer</label>
-                <input id="trainerInput" type="text" value="Toni Seidel">
+                <input id="trainerInput" type="text">
             </div>
         </div>
     </section>
@@ -163,10 +163,12 @@
 
     async function init() {
         try {
-            const [matches, playersResponse] = await Promise.all([
+            const [matches, playersResponse, teamData] = await Promise.all([
                 fetchJson('/getAllMenMatches?team=1'),
-                fetchJson('/getPlayers?firstTeam=true')
+                fetchJson('/getPlayers?firstTeam=true'),
+                getTeamData()
             ]);
+            document.getElementById('trainerInput').value = teamData?.['1']?.['head-coach'] || '';
             matchesData = matches || [];
             playersData = (playersResponse && playersResponse.players)
                 ? playersResponse.players.filter(p => p.firstTeam === true || p.firstTeam === 'true' || p.firstTeam === 1)
@@ -341,7 +343,7 @@
                 return response.text();
             })
             .then(savePath => {
-                window.open(window.location.origin + '/download/' + savePath + '/Lineup.jpeg');
+                window.open(window.location.origin + '/download/' + savePath + '/Lineup.png');
             })
             .catch(error => {
                 alert('Es ist ein Fehler beim Erstellen aufgetreten: ' + error);

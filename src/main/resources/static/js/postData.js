@@ -70,7 +70,7 @@ function postYouthMatchday() {
         .then((data) => {
             for (let [key, value] of Object.entries(data)) {
                 for (let i = 1; i <= value; i++) {
-                    window.open(window.location.origin + '/download/youth/' + key + '/Matchday' + i + '.jpeg');
+                    window.open(window.location.origin + '/download/youth/' + key + '/Matchday' + i + '.png');
                 }
             }
             console.log(data);

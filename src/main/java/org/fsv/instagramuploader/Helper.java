@@ -44,6 +44,7 @@ import java.util.regex.Pattern;
 public class Helper {
  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
  private static final Logger logger = LoggerFactory.getLogger(Helper.class);
+ private static final int PREVIEW_WIDTH = 540;
  private static Map<String, Map<String, Object>> coordinates;
 
  static {
@@ -457,12 +458,28 @@ public class Helper {
 	 throw new IOException("Could not create directory: " + dir.getAbsolutePath());
 	}
 	String safeFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
-	Path targetFile = resolvedDir.resolve(safeFileName + ".jpeg").normalize();
+	Path targetFile = resolvedDir.resolve(safeFileName + ".png").normalize();
 	if (!targetFile.startsWith(baseDir)) {
 		throw new SecurityException("Invalid target file: " + fileName);
 	}
-	ImageIO.write(img, "jpeg", targetFile.toFile());
+	ImageIO.write(img, "png", targetFile.toFile());
 	logger.debug("Saved picture '{}'", targetFile.toAbsolutePath());
+ }
+
+ public static BufferedImage scaleToPreview(BufferedImage image) {
+	if (image.getWidth() <= PREVIEW_WIDTH) {
+		return image;
+	}
+	int previewHeight = (int) Math.round(image.getHeight() * ((double) PREVIEW_WIDTH / image.getWidth()));
+	BufferedImage preview = new BufferedImage(PREVIEW_WIDTH, previewHeight, BufferedImage.TYPE_INT_RGB);
+	Graphics2D graphics = preview.createGraphics();
+	try {
+		graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+		graphics.drawImage(image, 0, 0, PREVIEW_WIDTH, previewHeight, null);
+	} finally {
+		graphics.dispose();
+	}
+	return preview;
  }
 
  public static boolean isNumeric(String str) {

@@ -57,6 +57,9 @@ async function getAllTeamInformation() {
             card.append(title);
             card.append(createTeamSettingField("Fussball.de-ID", "inputId" + key, value["club-id"]));
             card.append(createTeamSettingField("Standard-Spielort", "inputPlace" + key, value["default-place"]));
+            if (category === "men") {
+                card.append(createTeamSettingField("Cheftrainer", "inputTrainer" + key, value["head-coach"]));
+            }
             const deleteButton = document.createElement("button");
             deleteButton.type = "button";
             deleteButton.className = "team-delete-button settings-danger";
@@ -100,6 +103,15 @@ function collectTeamSettings() {
     Object.entries(settingsTeamData).forEach(([key, value]) => {
         value["club-id"] = document.getElementById("inputId" + key).value.trim();
         value["default-place"] = document.getElementById("inputPlace" + key).value.trim();
+        const trainerInput = document.getElementById("inputTrainer" + key);
+        if (trainerInput) {
+            const trainer = trainerInput.value.trim();
+            if (trainer) {
+                value["head-coach"] = trainer;
+            } else {
+                delete value["head-coach"];
+            }
+        }
         delete value["lastLeagueMatchday"];
         delete value["lastCupMatchday"];
     });

@@ -150,7 +150,7 @@ public class ResultCreator {
 	if (!allImg.isEmpty()) {
 	 logger.info("Uploading {} original images to Google Drive for team '{}' against '{}'", allImg.size(), team, folderName);
 	 for (int i = 0; i < allImg.size(); i++) {
-		googleService.uploadImageToFolder(allImg.get(i), formatedDate + "_" + i + ".jpeg");
+		googleService.uploadImageToFolder(allImg.get(i), formatedDate + "_" + i + ".png");
 	 }
 	 for (int i = 1; i < allImg.size(); i++) {
 		BufferedImage image = allImg.get(i);
@@ -183,11 +183,11 @@ public class ResultCreator {
 	 Helper.writeOnPicture(firstImg, Helper.wrapString(homeClubName, 50), "homeClubResult-men", FontClass.clubMenResult, Color.BLACK, 0);
 	 Helper.writeOnPicture(firstImg, Helper.wrapString(awayClubName, 50), "awayClubResult-men", FontClass.clubMenResult, Color.BLACK, 0);
 	 for (BufferedImage image : allImg) {
-		Path fileToSave = bilderDir.resolve(formatedDate + "_" + imgCount + ".jpeg").normalize();
+		Path fileToSave = bilderDir.resolve(formatedDate + "_" + imgCount + ".png").normalize();
 		if (!fileToSave.startsWith(baseSave)) {
 			throw new SecurityException("Invalid image path");
 		}
-		ImageIO.write(image, "jpeg", fileToSave.toFile());
+		ImageIO.write(image, "png", fileToSave.toFile());
 		imgCount++;
 	 }
 	} else {

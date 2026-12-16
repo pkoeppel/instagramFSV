@@ -86,9 +86,9 @@ public class BirthdayCreator {
 		}
 		String cleanName = player.getName() != null ? player.getName().replaceAll("\\W+", "_") : "Unknown";
 		String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-		String fileName = String.format("Birthday_%s_%s.jpg", cleanName, dateStr);
+		String fileName = String.format("Birthday_%s_%s.png", cleanName, dateStr);
 		File targetFile = dir.resolve(fileName).toFile();
-		ImageIO.write(image, "jpeg", targetFile);
+		ImageIO.write(image, "png", targetFile);
 		logger.info("Saved birthday image to {}", targetFile.getAbsolutePath());
 		return targetFile;
 	}

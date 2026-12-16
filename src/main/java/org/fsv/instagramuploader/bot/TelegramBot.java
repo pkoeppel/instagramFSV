@@ -565,7 +565,7 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     private void sendTemplatePreview(String chatId, BufferedImage preview, String fileName) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        ImageIO.write(preview, "jpeg", output);
+        ImageIO.write(Helper.scaleToPreview(preview), "png", output);
         SendPhoto sendPhoto = new SendPhoto();
         sendPhoto.setChatId(chatId);
         sendPhoto.setPhoto(new InputFile(new ByteArrayInputStream(output.toByteArray()), fileName));
@@ -580,7 +580,7 @@ public class TelegramBot extends TelegramLongPollingBot {
     public synchronized boolean getMatchdayFile(String chatId, GameModel gameModel, BufferedImage photo) throws IOException, ParseException {
         MatchdayCreator mc = new MatchdayCreator();
         String savePath = mc.createMatch(gameModel, photo);
-        Path filePath = Paths.get("src/main/resources/save", savePath, "/Matchday.jpeg");
+        Path filePath = Paths.get("src/main/resources/save", savePath, "/Matchday.png");
         SendPhoto sendPhoto = new SendPhoto();
         sendPhoto.setPhoto(new InputFile(filePath.toFile()));
         sendPhoto.setChatId(chatId);
@@ -961,7 +961,7 @@ public class TelegramBot extends TelegramLongPollingBot {
         for (PlayerModel p : pendingLineupPlayers) {
             sb.append(p.getNumber()).append(";").append(p.getName()).append(";").append(formatRole(p.getRole())).append("\n");
         }
-        String trainer = pendingLineupTrainer != null && !pendingLineupTrainer.isBlank() ? pendingLineupTrainer : "Toni Seidel";
+        String trainer = pendingLineupTrainer != null && !pendingLineupTrainer.isBlank() ? pendingLineupTrainer : controller.getDefaultMenTrainer();
         sb.append("trainer;").append(trainer);
         return sb.toString();
     }
@@ -1148,12 +1148,12 @@ public class TelegramBot extends TelegramLongPollingBot {
     }
 
     private void sendTrainerPrompt(String chatId) {
-        String trainer = pendingLineupTrainer != null && !pendingLineupTrainer.isBlank() ? pendingLineupTrainer : "Toni Seidel";
+        String trainer = pendingLineupTrainer != null && !pendingLineupTrainer.isBlank() ? pendingLineupTrainer : controller.getDefaultMenTrainer();
         sendSimpleMsg(chatId, "Aktueller Trainer: " + trainer + ".\nRichtig? Sende 'ja' oder einen neuen Trainer.");
     }
 
     private void handleLineupTrainerInput(String chatId, String input) {
-        String trainer = pendingLineupTrainer != null && !pendingLineupTrainer.isBlank() ? pendingLineupTrainer : "Toni Seidel";
+        String trainer = pendingLineupTrainer != null && !pendingLineupTrainer.isBlank() ? pendingLineupTrainer : controller.getDefaultMenTrainer();
         if (isConfirmation(input)) {
             generateLineupImage(chatId, trainer);
             return;
@@ -1218,7 +1218,7 @@ public class TelegramBot extends TelegramLongPollingBot {
     }
 
     private void sendLineupImage(String chatId, String fileDir) {
-        Path filePath = Paths.get("src/main/resources/save", fileDir, "Lineup.jpeg");
+        Path filePath = Paths.get("src/main/resources/save", fileDir, "Lineup.png");
         java.io.File file = filePath.toFile();
         if (!file.exists()) {
             sendSimpleMsg(chatId, "Aufstellung erstellt, aber Bild konnte nicht gefunden werden.");
@@ -1346,7 +1346,7 @@ public class TelegramBot extends TelegramLongPollingBot {
             resultCreator.addImage(image);
             resultImageCount++;
             if (resultImageCount == 1) {
-                sendTemplatePreview(chatId, new ResultCreator().createPreview(image), "spielbericht.jpeg");
+                sendTemplatePreview(chatId, new ResultCreator().createPreview(image), "spielbericht.png");
                 pendingAction = "resultTitlePreview";
                 sendResultTitleActions(chatId);
             } else {

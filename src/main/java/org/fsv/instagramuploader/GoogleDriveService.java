@@ -6,6 +6,8 @@ import com.google.api.client.extensions.jetty.auth.oauth2.LocalServerReceiver;
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
 import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
+import com.google.api.client.http.AbstractInputStreamContent;
+import com.google.api.client.http.ByteArrayContent;
 import com.google.api.client.http.FileContent;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.client.util.store.FileDataStoreFactory;
@@ -17,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +31,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Service
 public final class GoogleDriveService {
@@ -40,6 +45,12 @@ public final class GoogleDriveService {
 	public static final String FOLDER_FRONTAL_ID = "13LlItQJV3BhqqVOG760cZNG9Zj2tNINu";
 	public static final String FOLDER_SEITLICH_ID = "1qUvNVc4XM5AXbA9iKK0a8hi4qhPr5kRh";
 	
+	private static final ExecutorService UPLOAD_EXECUTOR = Executors.newFixedThreadPool(2, runnable -> {
+		Thread thread = new Thread(runnable, "drive-upload");
+		thread.setDaemon(true);
+		return thread;
+	});
+
 	private Drive drive;
 	private String targetFolderId;
 	
@@ -210,10 +221,14 @@ public final class GoogleDriveService {
 			logger.error("Skipping Google Drive upload for '{}': target folder is not available (folder creation may have failed)", driveFileName);
 			return;
 		}
+		String mimeType = driveFileName.toLowerCase(Locale.ROOT).endsWith(".png") ? "image/png" : "image/jpeg";
+		uploadContentToFolder(new FileContent(mimeType, file), driveFileName);
+	}
+
+	private void uploadContentToFolder(AbstractInputStreamContent mediaContent, String driveFileName) {
 		com.google.api.services.drive.model.File fileMetadata = new com.google.api.services.drive.model.File();
 		fileMetadata.setParents(Collections.singletonList(targetFolderId));
 		fileMetadata.setName(driveFileName);
-		FileContent mediaContent = new FileContent("image/jpeg", file);
 		try {
 			com.google.api.services.drive.model.File uploadedFile = drive.files().create(fileMetadata, mediaContent)
 							.setFields("id")
@@ -231,17 +246,22 @@ public final class GoogleDriveService {
 			logger.error("Skipping Google Drive upload for '{}': service is unavailable (drive={}, targetFolderId={})", fileName, drive != null, targetFolderId == null ? "null" : (targetFolderId.isBlank() ? "blank" : targetFolderId));
 			return;
 		}
-		File tempFile = null;
+		BufferedImage snapshot = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+		Graphics2D graphics = snapshot.createGraphics();
 		try {
-			tempFile = File.createTempFile("drive_upload_", "_" + fileName);
-			ImageIO.write(image, "jpeg", tempFile);
-			uploadFileToFolder(tempFile, fileName);
-		} catch (IOException e) {
-			logger.error("Could not write image '{}' to temp file for Google Drive upload", fileName, e);
+			graphics.drawImage(image, 0, 0, null);
 		} finally {
-			if (tempFile != null && !tempFile.delete()) {
-				logger.warn("Could not delete temp file '{}'", tempFile.getAbsolutePath());
-			}
+			graphics.dispose();
+		}
+		UPLOAD_EXECUTOR.execute(() -> encodeAndUpload(snapshot, fileName));
+	}
+
+	private void encodeAndUpload(BufferedImage image, String fileName) {
+		try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+			ImageIO.write(image, "png", output);
+			uploadContentToFolder(new ByteArrayContent("image/png", output.toByteArray()), fileName);
+		} catch (IOException | RuntimeException e) {
+			logger.error("Could not prepare image '{}' for Google Drive upload", fileName, e);
 		}
 	}
 

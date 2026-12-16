@@ -24,7 +24,7 @@ import java.util.List;
 
 public class MatchdaysCreator {
  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
- private static final String tmpURL = "src/main/resources/pictures/template/youth/matchdayTemp.jpg";
+ private static final String tmpURL = "src/main/resources/pictures/template/youth/matchdayTemp.png";
  private static final Logger logger = LoggerFactory.getLogger(MatchdaysCreator.class);
  
  @SuppressFBWarnings(value = "SIC_INNER_SHOULD_BE_STATIC_ANON", justification = "Anonymous TypeReference is standard Jackson pattern")

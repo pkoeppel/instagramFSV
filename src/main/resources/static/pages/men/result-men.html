@@ -188,7 +188,7 @@
 
     function updateResultCreationPreview(image) {
         const formData = new FormData();
-        formData.append('image', image, 'crop.jpg');
+        formData.append('image', image, 'crop.png');
         fetch(window.location.origin + '/preview/men/result', {method: 'POST', body: formData})
             .then(response => {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -230,7 +230,7 @@
             const isFirstImage = savedImageCount === 0;
             const formData = new FormData();
             formData.append("coords", JSON.stringify({x: 0, y: 0, w: 1080, h: 1350}));
-            formData.append("file", blob, 'crop.jpg');
+            formData.append("file", blob, 'crop.png');
             fetch(window.location.origin + '/sendMenMatchPicture', {
                 method: 'POST',
                 mode: 'cors',
@@ -249,7 +249,7 @@
                     console.error('Error: ', error);
                     alert("Fehler! Bitte erneut probieren!");
                 });
-        }, 'image/jpeg', 0.92);
+        }, 'image/png');
     }
 </script>
 </body>
