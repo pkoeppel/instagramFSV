@@ -16,6 +16,7 @@ public class PlayerModel {
 	private String nickname;
 	private String birthday;
 	private boolean firstTeam = true;
+	private boolean secondTeam;
 	private String role;
 	private boolean goalkeeper;
 	private boolean captain;

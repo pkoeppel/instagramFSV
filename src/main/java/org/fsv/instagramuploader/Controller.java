@@ -609,10 +609,12 @@ public class Controller {
 		String birthday = playerData.get("birthday") != null ? playerData.get("birthday").toString().trim() : "";
 		Object firstTeamObj = playerData.get("firstTeam");
 		boolean firstTeam = firstTeamObj == null || Boolean.parseBoolean(firstTeamObj.toString());
+		Object secondTeamObj = playerData.get("secondTeam");
+		boolean secondTeam = secondTeamObj != null && Boolean.parseBoolean(secondTeamObj.toString());
 		Object imageFileObj = playerData.get("imageFile");
 		String imageFile = imageFileObj != null ? imageFileObj.toString().trim() : "";
 
-		return savePlayerInternal(id, number, name, nickname, birthday, firstTeam, imageFile, null, null);
+		return savePlayerInternal(id, number, name, nickname, birthday, firstTeam, secondTeam, imageFile, null, null);
 	} catch (Exception e) {
 		logger.error("Could not save player from json", e);
 		return new ResponseEntity<>(HttpStatus.BAD_GATEWAY);
@@ -628,11 +630,12 @@ public class Controller {
 		 @RequestParam(value = "nickname", required = false) String nickname,
 		 @RequestParam(value = "birthday", required = false) String birthday,
 		 @RequestParam(value = "firstTeam", required = false) Boolean firstTeam,
+		 @RequestParam(value = "secondTeam", required = false) Boolean secondTeam,
 		 @RequestParam(value = "imageFile", required = false) String imageFile,
 		 @RequestParam(value = "frontalFile", required = false) MultipartFile frontalFile,
 		 @RequestParam(value = "seitlichFile", required = false) MultipartFile seitlichFile
  ) {
-	return savePlayerInternal(id, number, name, nickname, birthday, firstTeam != null ? firstTeam : true, imageFile, frontalFile, seitlichFile);
+	return savePlayerInternal(id, number, name, nickname, birthday, firstTeam != null ? firstTeam : true, Boolean.TRUE.equals(secondTeam), imageFile, frontalFile, seitlichFile);
  }
 
  @SuppressWarnings("unchecked")
@@ -643,6 +646,7 @@ public class Controller {
 		 String nickname,
 		 String birthday,
 		 boolean firstTeam,
+		 boolean secondTeam,
 		 String imageFile,
 		 MultipartFile frontalFile,
 		 MultipartFile seitlichFile
@@ -650,6 +654,9 @@ public class Controller {
 	try {
 		if (name == null || name.isBlank()) {
 			return new ResponseEntity<>("Invalid player data", HttpStatus.BAD_REQUEST);
+		}
+		if (number < 1 || number > 99) {
+			return new ResponseEntity<>("Invalid player number", HttpStatus.BAD_REQUEST);
 		}
 		name = name.trim();
 		String nick = nickname != null ? nickname.trim() : "";
@@ -704,6 +711,7 @@ public class Controller {
 		}
 		targetPlayer.put("birthday", bday);
 		targetPlayer.put("firstTeam", firstTeam);
+		targetPlayer.put("secondTeam", secondTeam);
 		if (!img.isBlank()) {
 			targetPlayer.put("imageFile", img);
 		}
@@ -1292,6 +1300,7 @@ public class Controller {
 		 map.put("lastName", player.getLastName());
 		 map.put("birthday", player.getBirthday());
 		 map.put("firstTeam", player.isFirstTeam());
+		 map.put("secondTeam", player.isSecondTeam());
 		 map.put("imageFile", player.getImageFile());
 		 map.put("resolvedImageFile", getPlayerImageService().resolveImageFileName(player));
 		 boolean isToday = player.isBirthdayOn(today);
@@ -1462,6 +1471,7 @@ public class Controller {
 	}
 	pm.setBirthday(p.get("birthday") != null ? p.get("birthday").toString() : "");
 	pm.setFirstTeam(p.get("firstTeam") == null || Boolean.parseBoolean(p.get("firstTeam").toString()));
+	pm.setSecondTeam(p.get("secondTeam") != null && Boolean.parseBoolean(p.get("secondTeam").toString()));
 	if (p.get("imageFile") != null) {
 	 pm.setImageFile(p.get("imageFile").toString());
 	}

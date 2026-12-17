@@ -143,7 +143,7 @@
         <div class="add-player-row">
             <div class="mobile-field">
                 <label for="newPlayerNumber">Nummer</label>
-                <input id="newPlayerNumber" type="number" min="1">
+                <input id="newPlayerNumber" type="number" min="1" max="99" step="1" inputmode="numeric" oninput="limitPlayerNumberInput(this)">
             </div>
             <div class="mobile-field">
                 <label for="newPlayerName">Name</label>
@@ -158,8 +158,32 @@
 </main>
 
 <script>
+    const MIN_PLAYER_NUMBER = 1;
+    const MAX_PLAYER_NUMBER = 99;
     let playersData = [];
     let matchesData = [];
+
+    function isValidPlayerNumber(value) {
+        return Number.isInteger(value) && value >= MIN_PLAYER_NUMBER && value <= MAX_PLAYER_NUMBER;
+    }
+
+    function limitPlayerNumberInput(input) {
+        input.value = input.value.slice(0, 2);
+    }
+
+    function sortPlayersByNumber() {
+        playersData.sort((a, b) => a.number - b.number);
+    }
+
+    function captureRowStates() {
+        playersData.forEach((player, index) => {
+            const roleSelect = document.getElementById(`role-${index}`);
+            if (!roleSelect) return;
+            player.role = roleSelect.value;
+            player.goalkeeper = document.getElementById(`gk-${index}`).checked;
+            player.captain = document.getElementById(`cap-${index}`).checked;
+        });
+    }
 
     async function init() {
         try {
@@ -171,8 +195,11 @@
             document.getElementById('trainerInput').value = teamData?.['1']?.['head-coach'] || '';
             matchesData = matches || [];
             playersData = (playersResponse && playersResponse.players)
-                ? playersResponse.players.filter(p => p.firstTeam === true || p.firstTeam === 'true' || p.firstTeam === 1)
+                ? playersResponse.players
+                    .filter(p => p.firstTeam === true || p.firstTeam === 'true' || p.firstTeam === 1)
+                    .map(p => ({ number: p.number, name: p.name, role: 'absent', goalkeeper: false, captain: false }))
                 : [];
+            sortPlayersByNumber();
             renderMatches();
             renderPlayers();
         } catch (error) {
@@ -201,27 +228,29 @@
     }
 
     function createPlayerRow(player, index) {
+        const role = player.role || 'absent';
+        const disabled = role === 'absent' ? 'disabled' : '';
         const row = document.createElement('div');
         row.className = 'lineup-player-row';
         row.innerHTML = `
-            <input class="player-number" type="number" min="1" id="number-${index}" value="${player.number}">
+            <input class="player-number" type="number" min="1" max="99" step="1" inputmode="numeric" id="number-${index}" value="${player.number}" oninput="limitPlayerNumberInput(this)" onchange="changePlayerNumber(${index}, this)">
             <span class="player-name">${player.name}</span>
             <div class="player-role">
                 <label for="role-${index}">Einsatz</label>
                 <select id="role-${index}" onchange="updateRole(${index})">
-                    <option value="absent" selected>Nicht dabei</option>
-                    <option value="start">Startelf</option>
-                    <option value="bench">Bank</option>
+                    <option value="absent" ${role === 'absent' ? 'selected' : ''}>Nicht dabei</option>
+                    <option value="start" ${role === 'start' ? 'selected' : ''}>Startelf</option>
+                    <option value="bench" ${role === 'bench' ? 'selected' : ''}>Bank</option>
                 </select>
             </div>
             <div class="player-tag">
                 <label for="gk-${index}">TW</label>
                 <!-- Geändert von type="radio" zu type="checkbox" -->
-                <input type="checkbox" name="goalkeeper" id="gk-${index}" value="${index}" disabled>
+                <input type="checkbox" name="goalkeeper" id="gk-${index}" value="${index}" ${player.goalkeeper ? 'checked' : ''} ${disabled}>
             </div>
             <div class="player-tag">
                 <label for="cap-${index}">C</label>
-                <input type="radio" name="captain" id="cap-${index}" value="${index}" disabled>
+                <input type="radio" name="captain" id="cap-${index}" value="${index}" ${player.captain ? 'checked' : ''} ${disabled}>
             </div>
         `;
         return row;
@@ -244,11 +273,11 @@
     function addPlayer() {
         const numberInput = document.getElementById('newPlayerNumber');
         const nameInput = document.getElementById('newPlayerName');
-        const number = parseInt(numberInput.value, 10);
+        const number = Number(numberInput.value);
         const name = nameInput.value.trim();
 
-        if (isNaN(number) || number < 1) {
-            alert('Bitte eine gültige Spielernummer eingeben.');
+        if (!isValidPlayerNumber(number)) {
+            alert(`Bitte eine Spielernummer zwischen ${MIN_PLAYER_NUMBER} und ${MAX_PLAYER_NUMBER} eingeben.`);
             return;
         }
         if (!name) {
@@ -256,17 +285,27 @@
             return;
         }
 
-        playersData.push({ number, name });
-        const container = document.getElementById('playersContainer');
-        if (playersData.length === 1) {
-            renderPlayers();
-        } else {
-            container.appendChild(createPlayerRow({ number, name }, playersData.length - 1));
-        }
+        captureRowStates();
+        playersData.push({ number, name, role: 'absent', goalkeeper: false, captain: false });
+        sortPlayersByNumber();
+        renderPlayers();
 
         numberInput.value = '';
         nameInput.value = '';
         nameInput.focus();
+    }
+
+    function changePlayerNumber(index, input) {
+        const number = Number(input.value);
+        if (!isValidPlayerNumber(number)) {
+            alert(`Bitte eine Spielernummer zwischen ${MIN_PLAYER_NUMBER} und ${MAX_PLAYER_NUMBER} eingeben.`);
+            input.value = playersData[index].number;
+            return;
+        }
+        captureRowStates();
+        playersData[index].number = number;
+        sortPlayersByNumber();
+        renderPlayers();
     }
 
     function updateRole(index) {
@@ -296,18 +335,18 @@
         const captainIndex = document.querySelector('input[name="captain"]:checked')?.value;
 
         const selectedPlayers = [];
-        playersData.forEach((player, index) => {
+        for (let index = 0; index < playersData.length; index++) {
+            const player = playersData[index];
             const role = document.getElementById(`role-${index}`).value;
             if (role === 'absent') {
+                continue;
+            }
+            const enteredNumber = Number(document.getElementById(`number-${index}`).value);
+            if (!isValidPlayerNumber(enteredNumber)) {
+                alert(`Die Spielernummer von ${player.name} muss zwischen ${MIN_PLAYER_NUMBER} und ${MAX_PLAYER_NUMBER} liegen.`);
                 return;
             }
-            const numberInput = document.getElementById(`number-${index}`);
-            if (numberInput) {
-                const enteredNumber = parseInt(numberInput.value, 10);
-                if (!isNaN(enteredNumber) && enteredNumber >= 1) {
-                    player.number = enteredNumber;
-                }
-            }
+            player.number = enteredNumber;
             selectedPlayers.push({
                 number: player.number,
                 name: player.name,
@@ -315,7 +354,7 @@
                 goalkeeper: gkIndices.includes(String(index)), // Prüfen, ob im Array enthalten
                 captain: String(index) === captainIndex
             });
-        });
+        }
         if (selectedPlayers.length === 0) {
             alert('Bitte mindestens einen Spieler auswählen.');
             return;

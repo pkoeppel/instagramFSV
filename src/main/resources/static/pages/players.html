@@ -368,6 +368,7 @@
                 <select id="teamFilter" onchange="filterAndRenderList()">
                     <option value="all">Alle</option>
                     <option value="firstTeam">1. Mannschaft</option>
+                    <option value="secondTeam">2. Mannschaft</option>
                     <option value="other">Andere</option>
                 </select>
             </div>
@@ -395,7 +396,7 @@
                 <div class="large-form-grid">
                     <div class="form-group">
                         <label for="playerNumber">Trikotnummer *</label>
-                        <input id="playerNumber" type="number" min="1" max="999" placeholder="z. B. 10" required>
+                        <input id="playerNumber" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="z. B. 10" required oninput="limitPlayerNumberInput(this)">
                     </div>
 
                     <div class="form-group">
@@ -448,6 +449,10 @@
                             <input id="playerFirstTeam" type="checkbox" checked>
                             <span class="checkbox-label-text">Zugehörigkeit zur 1. Mannschaft (für Aufstellung verfügbar)</span>
                         </label>
+                        <label class="checkbox-container" for="playerSecondTeam">
+                            <input id="playerSecondTeam" type="checkbox">
+                            <span class="checkbox-label-text">Zugehörigkeit zur 2. Mannschaft (noch ohne Aufstellung)</span>
+                        </label>
                     </div>
                 </div>
 
@@ -462,9 +467,19 @@
 </main>
 
 <script>
+    const MIN_PLAYER_NUMBER = 1;
+    const MAX_PLAYER_NUMBER = 99;
     let allPlayers = [];
     let availableImages = [];
     let selectedPlayerId = null;
+
+    function isValidPlayerNumber(value) {
+        return Number.isInteger(value) && value >= MIN_PLAYER_NUMBER && value <= MAX_PLAYER_NUMBER;
+    }
+
+    function limitPlayerNumberInput(input) {
+        input.value = input.value.slice(0, 2);
+    }
 
     async function loadPlayerImages() {
         try {
@@ -524,11 +539,14 @@
                 (p.number !== undefined && String(p.number).includes(query));
 
             const isFirst = p.firstTeam === true || p.firstTeam === 'true' || p.firstTeam === 1;
+            const isSecond = p.secondTeam === true || p.secondTeam === 'true' || p.secondTeam === 1;
             let matchesTeam = true;
             if (teamFilter === 'firstTeam') {
                 matchesTeam = isFirst;
+            } else if (teamFilter === 'secondTeam') {
+                matchesTeam = isSecond;
             } else if (teamFilter === 'other') {
-                matchesTeam = !isFirst;
+                matchesTeam = !isFirst && !isSecond;
             }
 
             return matchesQuery && matchesTeam;
@@ -628,6 +646,7 @@
         document.getElementById('playerNickname').value = player.nickname || '';
         document.getElementById('playerBirthday').value = player.birthday || '';
         document.getElementById('playerFirstTeam').checked = player.firstTeam === true || player.firstTeam === 'true' || player.firstTeam === 1;
+        document.getElementById('playerSecondTeam').checked = player.secondTeam === true || player.secondTeam === 'true' || player.secondTeam === 1;
         document.getElementById('playerImageFile').value = player.imageFile || '';
         const hintEl = document.getElementById('imageHint');
         if (player.resolvedImageFile) {
@@ -677,6 +696,7 @@
         document.getElementById('playerId').value = '';
         document.getElementById('playerNickname').value = '';
         document.getElementById('playerFirstTeam').checked = true;
+        document.getElementById('playerSecondTeam').checked = false;
         document.getElementById('playerImageFile').value = '';
         document.getElementById('imageHint').textContent = '';
         document.getElementById('playerFrontalFile').value = '';
@@ -695,17 +715,22 @@
 
     async function submitPlayerForm() {
         const idVal = document.getElementById('playerId').value.trim();
-        const numberVal = parseInt(document.getElementById('playerNumber').value, 10);
+        const numberVal = Number(document.getElementById('playerNumber').value);
         const nameVal = document.getElementById('playerName').value.trim();
         const nicknameVal = document.getElementById('playerNickname').value.trim();
         const birthdayVal = document.getElementById('playerBirthday').value.trim();
         const firstTeamVal = document.getElementById('playerFirstTeam').checked;
+        const secondTeamVal = document.getElementById('playerSecondTeam').checked;
         const imageFileVal = document.getElementById('playerImageFile').value.trim();
         const frontalFileInput = document.getElementById('playerFrontalFile');
         const seitlichFileInput = document.getElementById('playerSeitlichFile');
 
-        if (!nameVal || isNaN(numberVal) || numberVal < 1) {
-            showStatus('Bitte eine gültige Trikotnummer und einen Namen eingeben.', 'error');
+        if (!isValidPlayerNumber(numberVal)) {
+            showStatus(`Die Trikotnummer muss zwischen ${MIN_PLAYER_NUMBER} und ${MAX_PLAYER_NUMBER} liegen.`, 'error');
+            return;
+        }
+        if (!nameVal) {
+            showStatus('Bitte einen Namen eingeben.', 'error');
             return;
         }
 
@@ -718,6 +743,7 @@
         formData.append('nickname', nicknameVal);
         formData.append('birthday', birthdayVal);
         formData.append('firstTeam', firstTeamVal);
+        formData.append('secondTeam', secondTeamVal);
         formData.append('imageFile', imageFileVal);
 
         if (frontalFileInput.files && frontalFileInput.files[0]) {
