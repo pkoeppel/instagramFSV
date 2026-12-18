@@ -10,7 +10,7 @@ build
 
 src/main/resources/save
 src/main/resources/templates/allMatches.json
-src/main/resources/templates/googleCred.json
+config/googleCred.json
 src/main/resources/templates/men-games.json
 src/main/resources/templates/youth-games.json
 

@@ -500,6 +500,52 @@ main button:disabled {
     font-size: 14px;
 }
 
+.dashboard-card[hidden] {
+    display: none;
+}
+
+.auth-shell {
+    width: min(100% - 24px, 440px);
+    padding: 40px 0 48px;
+}
+
+.auth-card {
+    padding: 28px 24px;
+    border-top: 5px solid #7f1018;
+}
+
+.auth-card h1 {
+    margin: 0 0 6px;
+    text-align: left;
+    font-size: 26px;
+}
+
+.auth-intro {
+    margin: 0 0 22px;
+    color: #666;
+    line-height: 1.45;
+}
+
+.auth-form {
+    display: grid;
+    gap: 16px;
+}
+
+.auth-form label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: bold;
+    color: #333;
+}
+
+a.primary-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    text-decoration: none;
+}
+
 .games-grid {
     display: grid;
     gap: 14px;
