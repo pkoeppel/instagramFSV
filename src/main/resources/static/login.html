@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Anmeldung – Instagram FSV</title>
+    <link href="style.css" rel="stylesheet">
+    <script src="js/login.js" defer></script>
+</head>
+<body>
+<header class="app-header">
+    <span class="app-brand">Instagram FSV</span>
+</header>
+<main class="page-shell auth-shell">
+    <section class="content-card auth-card">
+        <h1>Anmelden</h1>
+        <p class="auth-intro">Bitte melden Sie sich mit Ihrem Benutzerkonto an.</p>
+        <div id="loginError" class="status-banner">Benutzername oder Passwort ist falsch.</div>
+        <div id="logoutInfo" class="status-banner">Sie wurden erfolgreich abgemeldet.</div>
+        <form id="loginForm" class="auth-form" method="post" action="/login">
+            <input id="csrfToken" type="hidden" name="_csrf">
+            <div>
+                <label for="username">Benutzername</label>
+                <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+            </div>
+            <div>
+                <label for="password">Passwort</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button class="primary-action" type="submit">Anmelden</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

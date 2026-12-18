@@ -7,7 +7,7 @@ RUN mvn -B -DskipTests dependency:go-offline
 COPY src ./src
 RUN mvn -B -DskipTests package
 
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:17-jre-noble
 
 ENV TZ=Europe/Berlin \
     JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -Djava.awt.headless=true"
@@ -15,6 +15,7 @@ ENV TZ=Europe/Berlin \
 WORKDIR /app
 
 RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         fontconfig \
         fonts-dejavu-core \
